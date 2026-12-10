@@ -2,29 +2,27 @@
 
 dojou は macOS 上で動く Mozc の IPC プロキシです。Unix ドメインソケットで gRPC リクエストを受信し、Mach IPC で Mozc Server に転送して、その応答を返します。
 
-## 起動
+## 動作環境
 
-Apple Silicon Mac と [mozc-server-macos](https://github.com/topazape/mozc-server-macos) が必要です。ソースからビルドする場合は Go 1.25 以降と Xcode Command Line Tools を用意してください。mozc-server-macos の手順に従って Mozc の LaunchAgent を登録します。
+Apple Silicon Mac が必要です。[mozc-server-macos の手順](https://github.com/topazape/mozc-server-macos) に従って、Mozc の LaunchAgent を登録してください。Mozc と dojou は同じログインユーザーで起動します。
 
-フォアグラウンドで実行するには、リポジトリのルートで次を実行します。
+## Homebrew でインストールして起動する
+
+```sh
+brew install --HEAD topazape/tap/dojou
+brew services start dojou
+```
+
+再起動するには `brew services restart dojou`、停止するには `brew services stop dojou` を実行します。
+
+## ソースからビルドして起動する
+
+Go 1.25 以降と Xcode Command Line Tools を用意してください。リポジトリのルートで次を実行すると、dojou がフォアグラウンドで起動します。
 
 ```sh
 go build -o /tmp/dojou .
 /tmp/dojou serve
 ```
-
-## Homebrew
-
-`topazape/tap` で Formula が公開されたら、次のコマンドでインストールできます。Homebrew は dojou の `main` ブランチからビルドします。
-
-```sh
-brew install --HEAD topazape/tap/dojou
-brew services start dojou
-brew services restart dojou
-brew services stop dojou
-```
-
-Mozc と dojou のサービスは同じログインユーザーで起動してください。
 
 ## クライアントからの接続
 
