@@ -1,6 +1,6 @@
 module github.com/topazape/dojou
 
-go 1.25.0
+go 1.27.0
 
 require (
 	github.com/ebitengine/purego v0.11.3
