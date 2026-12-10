@@ -15,10 +15,10 @@ go build -o /tmp/dojou .
 
 ## Homebrew
 
-[Formula](Formula/dojou.rb) を tap に配置した後は、次のコマンドでインストールできます。Formula は `main` ブランチからビルドする HEAD 版です。
+`topazape/tap` で Formula が公開されたら、次のコマンドでインストールできます。Homebrew は dojou の `main` ブランチからビルドします。
 
 ```sh
-brew install --HEAD <tap>/dojou
+brew install --HEAD topazape/tap/dojou
 brew services start dojou
 brew services restart dojou
 brew services stop dojou
