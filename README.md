@@ -17,10 +17,10 @@ brew services start dojou
 
 ## ソースからビルドして起動する
 
-Go 1.25 以降と Xcode Command Line Tools を用意してください。リポジトリのルートで次を実行すると、dojou がフォアグラウンドで起動します。
+Go 1.25 以降を用意してください。リポジトリのルートで次を実行すると、dojou がフォアグラウンドで起動します。
 
 ```sh
-go build -o /tmp/dojou .
+CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
 /tmp/dojou serve
 ```
 
@@ -35,8 +35,8 @@ go build -o /tmp/dojou .
 ## テスト
 
 ```sh
-go test -race ./...
-DOJOU_TEST_MOZC=1 go test -race -count=1 ./...
+CGO_ENABLED=0 go test ./...
+CGO_ENABLED=0 DOJOU_TEST_MOZC=1 go test -count=1 ./...
 ```
 
-最初のコマンドはバイト列の中継、ソケットの権限、二重起動の防止、異常終了後の再起動を検証します。次のコマンドでは登録済みの Mozc LaunchAgent を使い、gRPC 経由で二つのセッションを作って別々の入力を変換します。
+最初のコマンドは Mach メッセージの配置、バイト列の中継、ソケットの権限、二重起動の防止、異常終了後の再起動を検証します。次のコマンドでは登録済みの Mozc LaunchAgent を使い、gRPC 経由で二つのセッションを作って別々の入力を変換します。

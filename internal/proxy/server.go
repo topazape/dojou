@@ -1,15 +1,13 @@
-//go:build darwin && cgo
+//go:build darwin && arm64
 
-package main
+package proxy
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -123,7 +121,8 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 	return listener, cleanup, nil
 }
 
-func serve(ctx context.Context, dir string) error {
+// Serve runs the Mozc proxy until ctx is canceled.
+func Serve(ctx context.Context, dir string) error {
 	listener, cleanup, err := listen(dir)
 	if err != nil {
 		return err
@@ -140,16 +139,4 @@ func serve(ctx context.Context, dir string) error {
 		}
 	}()
 	return server.Serve(listener)
-}
-
-func main() {
-	if len(os.Args) != 2 || os.Args[1] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: dojou serve")
-		os.Exit(2)
-	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	if err := serve(ctx, fmt.Sprintf("/tmp/dojou-%d", os.Geteuid())); err != nil {
-		log.Fatal(err)
-	}
 }

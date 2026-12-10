@@ -1,6 +1,6 @@
-//go:build darwin && cgo
+//go:build darwin && arm64
 
-package main
+package proxy
 
 import (
 	"bytes"
