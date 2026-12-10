@@ -17,7 +17,7 @@ brew services start dojou
 
 ## ソースからビルドして起動する
 
-Go 1.27 以降を用意してください。リポジトリのルートで次を実行すると、dojou がフォアグラウンドで起動します。
+Go 1.27.5 以降を用意してください。リポジトリのルートで次を実行すると、dojou がフォアグラウンドで起動します。
 
 ```sh
 CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
