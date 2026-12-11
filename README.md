@@ -48,6 +48,21 @@ dojou dict sync
 
 `sync` は稼働中の dojou を通じて Mozc を再読み込みします。登録中の TSV から Mozc のユーザー辞書内にある dojou 管理分を再構築し、他の辞書と学習履歴を保持します。
 
+## Git 辞書
+
+リポジトリの ref と TSV のパスを指定して登録します。取得には `git` が必要です。
+
+```sh
+dojou dict add team --git https://example.com/team/dictionaries.git --ref refs/heads/main --path terms.tsv
+dojou dict update team
+dojou dict list
+dojou dict sync
+```
+
+`--ref` にブランチ、タグ、または完全なコミット ID を指定できます。同じ内容を再現するには、`dict list` の取得済みコミットを指定します。
+
+`update` は取得と検証に成功した場合だけ保存済み TSV を更新します。`dict list` の `fetched` は取得済みのコミット、`applied` は直近の同期で Mozc に反映したコミットです。同期が未実施、失敗、または中断した場合、適用済みコミットを確認できない項目には `-` を表示します。
+
 ## テスト
 
 ```sh
