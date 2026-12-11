@@ -35,11 +35,7 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	}
 
 	store := Store(t.TempDir())
-	unlock, err := store.Lock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
+	profile := t.TempDir()
 	source := GitSource{URL: repo, Ref: "refs/heads/main", Path: "words.tsv"}
 	first := commit("どじょう\t初回\t名詞\n")
 	if err := store.AddGit(ctx, "example", source); err != nil {
@@ -47,7 +43,7 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	}
 	check := func(revision, applied string) {
 		t.Helper()
-		packages, err := store.Packages()
+		packages, err := store.Packages(profile)
 		if err != nil || len(packages) != 1 {
 			t.Fatalf("list packages: %v, %v", packages, err)
 		}
@@ -58,7 +54,7 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	}
 	syncWord := func(word string) {
 		t.Helper()
-		if err := store.Sync(func(entries []Entry) error {
+		if err := store.Sync(profile, func(entries []Entry) error {
 			if len(entries) != 1 || entries[0].Word != word {
 				t.Fatalf("unexpected entries: %v", entries)
 			}
@@ -92,14 +88,96 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	}
 
 	rejected := errors.New("apply failed")
-	if err := store.Sync(func([]Entry) error { return rejected }); !errors.Is(err, rejected) {
+	if err := store.Sync(profile, func([]Entry) error { return rejected }); !errors.Is(err, rejected) {
 		t.Fatalf("expected sync failure, got %v", err)
 	}
 	check(second, "")
 	if err := store.Remove("example"); err != nil {
 		t.Fatal(err)
 	}
-	if packages, err := store.Packages(); err != nil || len(packages) != 0 {
+	if packages, err := store.Packages(profile); err != nil || len(packages) != 0 {
 		t.Fatalf("removed package still listed: %v, %v", packages, err)
 	}
+}
+
+func TestGitUpdateAllowsListAndRejectsConcurrentChange(t *testing.T) {
+	for _, change := range []string{"remove", "replace"} {
+		t.Run(change, func(t *testing.T) {
+			store := Store(t.TempDir())
+			ctx := context.Background()
+			original := gitRevision{Revision: strings.Repeat("a", 40)}
+			replacement := gitRevision{Revision: strings.Repeat("b", 40)}
+			fetched := gitRevision{Revision: strings.Repeat("c", 40)}
+			data := []byte("どじょう\t土壌\t名詞\n")
+			path, err := store.path("project")
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := gitPath(path)
+			if err := saveGitTSV(ctx, file, original, data); err != nil {
+				t.Fatal(err)
+			}
+			profile := t.TempDir()
+			err = store.updateGit(ctx, "project", func(context.Context, GitSource) (gitRevision, []byte, error) {
+				unlock, err := store.Lock()
+				if err != nil {
+					t.Fatalf("store was locked during fetch: %v", err)
+				}
+				defer unlock()
+				packages, err := store.Packages(profile)
+				if err != nil || len(packages) != 1 || packages[0].Revision != original.Revision {
+					t.Fatalf("list during fetch: %v, %v", packages, err)
+				}
+				if change == "remove" {
+					return fetched, data, store.Remove("project")
+				}
+				return fetched, data, saveGitTSV(ctx, file, replacement, data)
+			})
+			if err == nil || !strings.Contains(err.Error(), "changed during Git update") {
+				t.Fatalf("expected a conflicting update, got %v", err)
+			}
+			packages, err := store.Packages(profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change == "remove" && len(packages) != 0 ||
+				change == "replace" && (len(packages) != 1 || packages[0].Revision != replacement.Revision) {
+				t.Fatalf("concurrent change was overwritten: %v", packages)
+			}
+		})
+	}
+}
+
+func TestAppliedGitRevisionFollowsMozcProfile(t *testing.T) {
+	profile := t.TempDir()
+	first, second := Store(t.TempDir()), Store(t.TempDir())
+	metadata := gitRevision{Revision: strings.Repeat("a", 40)}
+	for _, store := range []Store{first, second} {
+		path, err := store.path("project")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := saveGitTSV(context.Background(), gitPath(path), metadata, []byte("どじょう\t土壌\t名詞\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(store Store, expected string) {
+		t.Helper()
+		pkgs, err := store.Packages(profile)
+		if err != nil || len(pkgs) != 1 || pkgs[0].Applied != expected {
+			t.Fatalf("applied revision for %s: %v, %v", store, pkgs, err)
+		}
+	}
+	sync := func(store Store) {
+		t.Helper()
+		if err := store.Sync(profile, func([]Entry) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync(first)
+	check(first, metadata.Revision)
+	check(second, "")
+	sync(second)
+	check(first, "")
+	check(second, metadata.Revision)
 }
