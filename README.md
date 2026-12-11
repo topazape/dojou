@@ -32,6 +32,22 @@ CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
 
 クライアントは `CREATE_SESSION` で取得した ID を後続の操作に渡し、使い終えたら `DELETE_SESSION` を送信します。タイムアウトまでに応答が届かなくても、Mozc が操作を処理している場合があります。dojou はリクエストを自動で再送せず、入力や変換結果をログに出力しません。
 
+## ローカル辞書
+
+UTF-8 の Mozc 互換 TSV を登録できます。各行は読み、表記、品詞、任意のコメントをタブで区切ります。
+
+```sh
+dojou dict add project ./project.tsv
+dojou dict list
+dojou dict sync
+dojou dict remove project
+dojou dict sync
+```
+
+`add` は TSV のコピーを `$XDG_DATA_HOME/dojou/dictionaries/` に保存します。macOS で `XDG_DATA_HOME` が未設定または無効な場合は `~/Library/Application Support/dojou/dictionaries/` を使います。`DOJOU_DICTIONARY_DIR` に絶対パスを指定すると、どちらの設定よりも優先されます。`remove` は登録を削除します。変換への反映は `sync` のタイミングで行います。
+
+`sync` は稼働中の dojou を通じて Mozc を再読み込みします。登録中の TSV から Mozc のユーザー辞書内にある dojou 管理分を再構築し、他の辞書と学習履歴を保持します。
+
 ## テスト
 
 ```sh
