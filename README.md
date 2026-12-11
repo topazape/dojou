@@ -113,3 +113,7 @@ done
 protoc -I ../yanagi/app/.mozc-proto --go_out=. --go_opt=module=github.com/topazape/dojou \
   "${args[@]}" protocol/{commands,candidate_window,config,engine_builder}.proto
 ```
+
+## ライセンス
+
+dojou 本体は [MIT License](LICENSE) です。Mozc のスキーマから生成した Go コードには [BSD 3-Clause ライセンス](LICENSE-Mozc) が適用されます。dojou のバイナリを配布する際は、配布物または付属文書に `LICENSE-Mozc` を同梱してください。
