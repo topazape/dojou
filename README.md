@@ -30,11 +30,24 @@ CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
 
 通常の入力には [Common Conversion API](api/conversion.proto) の `dojou.ime.v1.InputMethod` を使います。`Open` で入力コンテキストを取得し、`Apply` で打鍵・確定・リセットを送信し、`Close` で閉じます。有効なコンテキストは一つです。確定文字列は応答順に一度だけ挿入してから表示を更新します。
 
-ライブ変換の設定は `dojou.ime.v1.ConversionSettings` で取得・更新できます。設定は辞書保存ディレクトリの親にある `live-conversion` に保存され、次の入力開始時に反映されます。
-
 Mozc 設定と学習履歴の管理には [Mozc 専用 API](api/mozc.proto) の `/dojou.mozc.v1.Mozc/Call` に、シリアライズした Mozc の `commands.Input` を `google.protobuf.BytesValue.value` に入れて送信します。応答の `value` に入るのは、Mozc の `commands.Output` のバイト列です。Mozc のエラーコードは `Output` に含まれ、Mach IPC の通信エラーは gRPC ステータスで返ります。ペイロードの上限は送受信ともに 16 MiB です。
 
 Mozc 専用 API で変換セッションを使用するクライアントは `CREATE_SESSION` で取得した ID を後続の操作に渡し、使い終えたら `DELETE_SESSION` を送信します。タイムアウトまでに応答が届かなくても、Mozc が操作を処理している場合があります。dojou はリクエストを自動で再送せず、入力や変換結果をログに出力しません。
+
+## 変換設定
+
+`dojou serve` は起動時に `$XDG_CONFIG_HOME/dojou/config.toml` を読み込みます。デーモンの起動環境で `XDG_CONFIG_HOME` が未設定または相対パスの場合、macOS の既定は `~/Library/Application Support/dojou/config.toml` です。ファイルがなければ、親ディレクトリと次の既定設定を作成します。
+
+```toml
+engine = "mozc"
+
+[engines.mozc]
+live_conversion = false
+```
+
+現在選べるエンジンは `mozc` です。入力中に変換結果を表示するには `live_conversion = true` に変更し、dojou を再起動します。Homebrew 版では `brew services restart dojou` を使います。既存のファイルは読み込みのみで、省略した項目には実行時の既定値を使います。
+
+Yanagi v0.4.0 と組み合わせて利用している場合は、先に Yanagi を設定 RPC を使わない版へ更新し、続いて dojou を更新してください。
 
 ## ローカル辞書
 

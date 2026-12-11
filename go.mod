@@ -3,6 +3,7 @@ module github.com/topazape/dojou
 go 1.27.5
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/adrg/xdg v0.5.3
 	github.com/ebitengine/purego v0.11.3
 	golang.org/x/text v0.37.0
