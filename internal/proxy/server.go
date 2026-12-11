@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/topazape/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -125,13 +127,14 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 }
 
 // Serve runs the Mozc proxy until ctx is canceled.
-func Serve(ctx context.Context, dir string) error {
+func Serve(ctx context.Context, dir string, store dictionary.Store, profile string) error {
 	listener, cleanup, err := listen(dir)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
 	server := newServer(mozcCall)
+	dictionaryrpc.Register(server, store, profile, mozcCall)
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {

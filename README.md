@@ -34,6 +34,8 @@ CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
 
 ## ローカル辞書
 
+`dojou dict` の全コマンドは稼働中の dojou に接続します。同じ Unix ソケット上の [辞書管理 gRPC API](api/dictionary.proto) を使用します。
+
 UTF-8 の Mozc 互換 TSV を登録できます。各行は読み、表記、品詞、任意のコメントをタブで区切ります。
 
 ```sh
@@ -44,13 +46,27 @@ dojou dict remove project
 dojou dict sync
 ```
 
-`add` は TSV のコピーを `$XDG_DATA_HOME/dojou/dictionaries/` に保存します。macOS で `XDG_DATA_HOME` が未設定または無効な場合は `~/Library/Application Support/dojou/dictionaries/` を使います。`DOJOU_DICTIONARY_DIR` に絶対パスを指定すると、どちらの設定よりも優先されます。`remove` は登録を削除します。変換への反映は `sync` のタイミングで行います。
+`add` は CLI が開いた TSV をデーモンへ分割送信し、コピーを保存します。TSV 全体の上限は 512 MiB です。`remove` で登録を削除し、`sync` で変換に反映します。
+
+保存先は、デーモンが起動時に環境変数から決めます。
+
+1. `DOJOU_DICTIONARY_DIR` の絶対パス
+2. `$XDG_DATA_HOME/dojou/dictionaries/`
+3. macOS の既定値 `~/Library/Application Support/dojou/dictionaries/`
+
+`dict list` はデーモンが使っている保存先を標準エラー出力に表示します。以前の CLI で XDG 配下に登録していた辞書を引き継ぐには、Homebrew の `$HOMEBREW_USER_CONFIG_HOME/services/dojou.env`（既定は `~/.homebrew/services/dojou.env`）に次の形式で保存先を指定し、ログインユーザーで `brew services restart dojou` を実行します。
+
+```dotenv
+DOJOU_DICTIONARY_DIR=/Users/yourname/.local/share/dojou/dictionaries
+```
+
+パスは実際の絶対パスに置き換えてください。
 
 `sync` は稼働中の dojou を通じて Mozc を再読み込みします。登録中の TSV から Mozc のユーザー辞書内にある dojou 管理分を再構築し、他の辞書と学習履歴を保持します。
 
 ## Git 辞書
 
-リポジトリの ref と TSV のパスを指定して登録します。取得には `git` が必要です。
+リポジトリの ref と TSV のパスを指定して登録します。取得には dojou デーモンの実行環境で `git` が必要です。認証が必要な場合は、デーモンの実行環境で利用できる認証方法を使います。
 
 ```sh
 dojou dict add team --git https://example.com/team/dictionaries.git --ref refs/heads/main --path terms.tsv

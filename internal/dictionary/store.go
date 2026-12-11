@@ -18,7 +18,11 @@ import (
 	"unicode/utf8"
 )
 
-const maxDictionaryBytes = 512 << 20
+const (
+	// MaxTSVBytes is the maximum size of a source dictionary.
+	MaxTSVBytes        = 512 << 20
+	maxDictionaryBytes = MaxTSVBytes
+)
 
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
