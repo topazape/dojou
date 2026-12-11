@@ -19,13 +19,14 @@ import (
 
 type server struct {
 	dictionaryv1.UnimplementedDictionaryServer
-	store    dictionary.Store
-	profile  string
-	mozcCall func(context.Context, []byte) ([]byte, error)
+	lifecycle context.Context
+	store     dictionary.Store
+	profile   string
+	mozcCall  func(context.Context, []byte) ([]byte, error)
 }
 
-func Register(registrar grpc.ServiceRegistrar, store dictionary.Store, profile string, mozcCall func(context.Context, []byte) ([]byte, error)) {
-	dictionaryv1.RegisterDictionaryServer(registrar, &server{store: store, profile: profile, mozcCall: mozcCall})
+func Register(lifecycle context.Context, registrar grpc.ServiceRegistrar, store dictionary.Store, profile string, mozcCall func(context.Context, []byte) ([]byte, error)) {
+	dictionaryv1.RegisterDictionaryServer(registrar, &server{lifecycle: lifecycle, store: store, profile: profile, mozcCall: mozcCall})
 }
 
 func (s *server) withStore(ctx context.Context, operation func() error) (*emptypb.Empty, error) {
@@ -50,7 +51,39 @@ func (s *server) withStore(ctx context.Context, operation func() error) (*emptyp
 }
 
 func (s *server) AddLocal(stream dictionaryv1.Dictionary_AddLocalServer) error {
-	first, err := stream.Recv()
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	stop := context.AfterFunc(s.lifecycle, cancel)
+	defer stop()
+
+	// Recv unblocks when the handler returns and gRPC cancels the stream.
+	type received struct {
+		part *dictionaryv1.AddLocalRequest
+		err  error
+	}
+	parts := make(chan received)
+	go func() {
+		for ctx.Err() == nil {
+			part, err := stream.Recv()
+			select {
+			case parts <- received{part, err}:
+			case <-ctx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	recv := func() (*dictionaryv1.AddLocalRequest, error) {
+		select {
+		case result := <-parts:
+			return result.part, result.err
+		case <-ctx.Done():
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+	}
+	first, err := recv()
 	if errors.Is(err, io.EOF) {
 		return status.Error(codes.InvalidArgument, "missing dictionary name")
 	}
@@ -69,7 +102,7 @@ func (s *server) AddLocal(stream dictionaryv1.Dictionary_AddLocalServer) error {
 	defer file.Close()
 	var size int64
 	for {
-		part, err := stream.Recv()
+		part, err := recv()
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -91,11 +124,25 @@ func (s *server) AddLocal(stream dictionaryv1.Dictionary_AddLocalServer) error {
 	if err := file.Close(); err != nil {
 		return status.Error(codes.Internal, "close dictionary upload")
 	}
-	response, err := s.withStore(stream.Context(), func() error { return s.store.Add(name, file.Name()) })
+	response, err := s.withStore(ctx, func() error { return s.store.Add(name, file.Name()) })
 	if err != nil {
 		return err
 	}
 	return stream.SendAndClose(response)
+}
+
+func (s *server) runGit(ctx context.Context, operation func(context.Context) error) (*emptypb.Empty, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	stop := context.AfterFunc(s.lifecycle, cancel)
+	defer stop()
+	if err := operation(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
+	return &emptypb.Empty{}, nil
 }
 
 func (s *server) AddGit(ctx context.Context, req *dictionaryv1.AddGitRequest) (*emptypb.Empty, error) {
@@ -103,9 +150,7 @@ func (s *server) AddGit(ctx context.Context, req *dictionaryv1.AddGitRequest) (*
 		return nil, status.Error(codes.InvalidArgument, "missing Git dictionary source")
 	}
 	source := req.GetSource()
-	return s.withStore(ctx, func() error {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
+	return s.runGit(ctx, func(ctx context.Context) error {
 		return s.store.AddGit(ctx, req.GetName(), dictionary.GitSource{URL: source.GetUrl(), Ref: source.GetRef(), Path: source.GetPath()})
 	})
 }
@@ -113,7 +158,7 @@ func (s *server) AddGit(ctx context.Context, req *dictionaryv1.AddGitRequest) (*
 func (s *server) List(ctx context.Context, _ *emptypb.Empty) (*dictionaryv1.ListResponse, error) {
 	result := &dictionaryv1.ListResponse{Directory: string(s.store)}
 	_, err := s.withStore(ctx, func() error {
-		packages, err := s.store.Packages()
+		packages, err := s.store.Packages(s.profile)
 		if err != nil {
 			return err
 		}
@@ -133,9 +178,7 @@ func (s *server) List(ctx context.Context, _ *emptypb.Empty) (*dictionaryv1.List
 }
 
 func (s *server) Update(ctx context.Context, req *dictionaryv1.PackageName) (*emptypb.Empty, error) {
-	return s.withStore(ctx, func() error {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
+	return s.runGit(ctx, func(ctx context.Context) error {
 		return s.store.UpdateGit(ctx, req.GetName())
 	})
 }
@@ -146,7 +189,7 @@ func (s *server) Remove(ctx context.Context, req *dictionaryv1.PackageName) (*em
 
 func (s *server) Sync(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
 	return s.withStore(ctx, func() error {
-		return s.store.Sync(func(entries []dictionary.Entry) error {
+		return s.store.Sync(s.profile, func(entries []dictionary.Entry) error {
 			// Finish the reload or rollback even when the client disconnects.
 			return dictionary.SyncMozc(s.profile, entries, func() error {
 				return s.reloadMozc(context.WithoutCancel(ctx))

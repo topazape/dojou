@@ -22,6 +22,12 @@ import (
 )
 
 func TestLocalDictionaryRPC(t *testing.T) {
+	uploads := t.TempDir()
+	t.Setenv("TMPDIR", uploads)
+	lifecycle, stopLifecycle := context.WithCancel(context.Background())
+	defer stopLifecycle()
+	reloadStarted := make(chan struct{})
+	releaseReload := make(chan struct{})
 	socketDir, err := os.MkdirTemp("/tmp", "dojou-dict-test-")
 	if err != nil {
 		t.Fatal(err)
@@ -37,14 +43,24 @@ func TestLocalDictionaryRPC(t *testing.T) {
 	profile := t.TempDir()
 	var reloads atomic.Int32
 	srv := grpc.NewServer()
-	Register(srv, store, profile, func(_ context.Context, request []byte) ([]byte, error) {
+	Register(lifecycle, srv, store, profile, func(_ context.Context, request []byte) ([]byte, error) {
 		if !bytes.Equal(request, []byte{8, 15}) {
 			t.Errorf("unexpected Mozc command: %x", request)
 		}
-		reloads.Add(1)
+		if reloads.Add(1) == 3 {
+			close(reloadStarted)
+			<-releaseReload
+		}
 		return []byte{8, 0}, nil
 	})
 	defer srv.Stop()
+	defer func() {
+		select {
+		case <-releaseReload:
+		default:
+			close(releaseReload)
+		}
+	}()
 	go func() { _ = srv.Serve(listener) }()
 	conn, err := grpc.NewClient("unix://"+socket, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -107,5 +123,84 @@ func TestLocalDictionaryRPC(t *testing.T) {
 	}
 	if got, err := os.ReadFile(db); err != nil || len(got) != 0 || reloads.Load() != 2 {
 		t.Fatalf("unexpected state after deletion: bytes=%d, reloads=%d, err=%v", len(got), reloads.Load(), err)
+	}
+
+	// Shutdown cancels an incomplete upload and lets an active sync finish.
+	incomplete, err := client.AddLocal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := incomplete.Send(&dictionaryv1.AddLocalRequest{Part: &dictionaryv1.AddLocalRequest_Name{Name: "unfinished"}}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		files, err := os.ReadDir(uploads)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 1 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("upload handler did not start")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	syncDone := make(chan error, 1)
+	go func() {
+		_, err := client.Sync(ctx, empty)
+		syncDone <- err
+	}()
+	select {
+	case <-reloadStarted:
+	case <-ctx.Done():
+		t.Fatal("sync did not start")
+	}
+
+	stopLifecycle()
+	stopped := make(chan struct{})
+	go func() {
+		srv.GracefulStop()
+		close(stopped)
+	}()
+	for {
+		files, err := os.ReadDir(uploads)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("shutdown did not cancel the upload")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if _, err := incomplete.CloseAndRecv(); status.Code(err) != codes.Canceled {
+		t.Fatalf("upload was not canceled: %v", err)
+	}
+	select {
+	case <-stopped:
+		t.Fatal("server exited before sync finished")
+	default:
+	}
+	close(releaseReload)
+	select {
+	case err := <-syncDone:
+		if err != nil {
+			t.Fatalf("active sync did not complete: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("active sync did not finish")
+	}
+	select {
+	case <-stopped:
+	case <-ctx.Done():
+		t.Fatal("server did not stop")
+	}
+	if _, err := os.Stat(filepath.Join(string(store), "unfinished.tsv")); !os.IsNotExist(err) {
+		t.Fatalf("incomplete upload was stored: %v", err)
 	}
 }

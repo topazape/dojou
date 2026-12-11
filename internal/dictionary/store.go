@@ -70,7 +70,7 @@ func parseTSV(data []byte) ([]Entry, error) {
 
 type Store string
 
-// Lock serializes CLI changes with an in-progress sync.
+// Lock serializes store changes with an in-progress sync.
 func (s Store) Lock() (func(), error) {
 	if err := os.MkdirAll(string(s), 0700); err != nil {
 		return nil, err
@@ -158,11 +158,6 @@ func (s Store) List() ([]string, error) {
 	return names, nil
 }
 
-func (s Store) Entries() ([]Entry, error) {
-	entries, _, err := s.snapshot()
-	return entries, err
-}
-
 func (s Store) snapshot() ([]Entry, map[string]gitRevision, error) {
 	names, err := s.List()
 	if err != nil {
@@ -191,12 +186,12 @@ func (s Store) snapshot() ([]Entry, map[string]gitRevision, error) {
 }
 
 // Sync records which Git snapshots were applied after the engine update succeeds.
-func (s Store) Sync(apply func([]Entry) error) error {
+func (s Store) Sync(profile string, apply func([]Entry) error) error {
 	entries, revisions, err := s.snapshot()
 	if err != nil {
 		return err
 	}
-	receipt := s.receiptPath()
+	receipt := receiptPath(profile)
 	// Invalidate the old receipt before touching Mozc so an interrupted sync
 	// cannot report an outdated revision as still applied.
 	if err := os.Remove(receipt); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -208,7 +203,7 @@ func (s Store) Sync(apply func([]Entry) error) error {
 	if len(revisions) == 0 {
 		return nil
 	}
-	data, err := json.Marshal(revisions)
+	data, err := json.Marshal(syncReceipt{Store: filepath.Clean(string(s)), Git: revisions})
 	if err != nil {
 		return err
 	}
@@ -219,10 +214,6 @@ func (s Store) Sync(apply func([]Entry) error) error {
 }
 
 func readDictionary(path string) ([]byte, error) {
-	return readBoundedDictionary(path, maxDictionaryBytes)
-}
-
-func readBoundedDictionary(path string, maxBytes int64) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -232,11 +223,11 @@ func readBoundedDictionary(path string, maxBytes int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxBytes {
+	if !info.Mode().IsRegular() || info.Size() > maxDictionaryBytes {
 		return nil, fmt.Errorf("%s: expected a regular dictionary file within the size limit", path)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
-	if int64(len(data)) > maxBytes {
+	data, err := io.ReadAll(io.LimitReader(file, maxDictionaryBytes+1))
+	if int64(len(data)) > maxDictionaryBytes {
 		return nil, fmt.Errorf("%s: dictionary exceeds the size limit", path)
 	}
 	return data, err

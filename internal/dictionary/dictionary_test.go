@@ -27,7 +27,7 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := store.Entries()
+	entries, _, err := store.snapshot()
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("read registered dictionaries: entries=%d, err=%v", len(entries), err)
 	}
@@ -78,7 +78,7 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err = store.Entries()
+	entries, _, err = store.snapshot()
 	if err != nil {
 		t.Fatal(err)
 	}

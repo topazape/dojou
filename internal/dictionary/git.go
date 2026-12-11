@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const gitSuffix = ".git-tsv"
@@ -34,6 +35,7 @@ var commitID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = append(cmd.Environ(), "GIT_ALLOW_PROTOCOL=https:ssh:file", "GIT_TERMINAL_PROMPT=0")
 	return cmd
 }
@@ -133,32 +135,73 @@ func (s Store) AddGit(ctx context.Context, name string, source GitSource) error 
 	if err := availableName(local); err != nil {
 		return err
 	}
-	return saveGitTSV(ctx, gitPath(local), source)
+	metadata, tsv, err := fetchGitTSV(ctx, source)
+	if err != nil {
+		return err
+	}
+	unlock, err := s.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := availableName(local); err != nil {
+		return err
+	}
+	return saveGitTSV(ctx, gitPath(local), metadata, tsv)
 }
 
 func (s Store) UpdateGit(ctx context.Context, name string) error {
+	return s.updateGit(ctx, name, fetchGitTSV)
+}
+
+func (s Store) updateGit(ctx context.Context, name string, fetch func(context.Context, GitSource) (gitRevision, []byte, error)) error {
 	local, err := s.path(name)
 	if err != nil {
 		return err
 	}
 	file := gitPath(local)
-	metadata, _, err := loadGitTSV(file, false)
+	original, err := os.Open(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("no Git dictionary named %q", name)
 	}
 	if err != nil {
 		return err
 	}
-	return saveGitTSV(ctx, file, metadata.Source)
+	// Keep the original inode alive until the commit-time identity check.
+	defer original.Close()
+	before, err := original.Stat()
+	if err != nil {
+		return err
+	}
+	metadata, _, err := loadGitTSV(file, false)
+	if err != nil {
+		return err
+	}
+	metadata, tsv, err := fetch(ctx, metadata.Source)
+	if err != nil {
+		return err
+	}
+	unlock, err := s.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := os.Stat(file)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !os.SameFile(before, current) {
+		return fmt.Errorf("dictionary %q changed during Git update", name)
+	}
+	if err != nil {
+		return err
+	}
+	return saveGitTSV(ctx, file, metadata, tsv)
 }
 
 func gitPath(local string) string {
 	return strings.TrimSuffix(local, ".tsv") + gitSuffix
 }
 
-func saveGitTSV(ctx context.Context, file string, source GitSource) error {
-	metadata, tsv, err := fetchGitTSV(ctx, source)
-	if err != nil {
+func saveGitTSV(ctx context.Context, file string, metadata gitRevision, tsv []byte) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	header, err := json.Marshal(metadata)
@@ -208,12 +251,12 @@ type Package struct {
 	Applied  string
 }
 
-func (s Store) Packages() ([]Package, error) {
+func (s Store) Packages(profile string) ([]Package, error) {
 	names, err := s.List()
 	if err != nil {
 		return nil, err
 	}
-	applied, err := s.appliedRevisions()
+	applied, err := s.appliedRevisions(profile)
 	if err != nil {
 		return nil, err
 	}
@@ -236,21 +279,29 @@ func (s Store) Packages() ([]Package, error) {
 	return packages, nil
 }
 
-func (s Store) receiptPath() string {
-	return filepath.Join(string(s), ".applied-git.json")
+type syncReceipt struct {
+	Store string                 `json:"store"`
+	Git   map[string]gitRevision `json:"git"`
 }
 
-func (s Store) appliedRevisions() (map[string]gitRevision, error) {
-	data, err := os.ReadFile(s.receiptPath())
+func receiptPath(profile string) string {
+	return filepath.Join(profile, ".dojou-applied-git.json")
+}
+
+func (s Store) appliedRevisions(profile string) (map[string]gitRevision, error) {
+	data, err := os.ReadFile(receiptPath(profile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var revisions map[string]gitRevision
-	if err := json.Unmarshal(data, &revisions); err != nil {
+	var receipt syncReceipt
+	if err := json.Unmarshal(data, &receipt); err != nil {
 		return nil, fmt.Errorf("read applied Git revisions: %w", err)
 	}
-	return revisions, nil
+	if receipt.Store != filepath.Clean(string(s)) {
+		return nil, nil
+	}
+	return receipt.Git, nil
 }

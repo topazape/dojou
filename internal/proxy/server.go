@@ -134,7 +134,7 @@ func Serve(ctx context.Context, dir string, store dictionary.Store, profile stri
 	}
 	defer cleanup()
 	server := newServer(mozcCall)
-	dictionaryrpc.Register(server, store, profile, mozcCall)
+	dictionaryrpc.Register(ctx, server, store, profile, mozcCall)
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
