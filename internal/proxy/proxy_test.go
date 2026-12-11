@@ -81,6 +81,24 @@ func TestProxy(t *testing.T) {
 	}
 }
 
+func TestProxyMaxPayload(t *testing.T) {
+	conn, _ := testClient(t, func(_ context.Context, input []byte) ([]byte, error) {
+		return input, nil
+	})
+	input := bytes.Repeat([]byte{0x5a}, maxPayload)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	output := new(wrapperspb.BytesValue)
+	err := conn.Invoke(ctx, callMethod, wrapperspb.Bytes(input), output,
+		grpc.MaxCallRecvMsgSize(maxPayload+16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(input, output.Value) {
+		t.Fatal("proxy did not preserve the maximum-size payload")
+	}
+}
+
 func TestListenRecoversStaleSocket(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "dojou-test-")
 	if err != nil {
