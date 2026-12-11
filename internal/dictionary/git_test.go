@@ -37,8 +37,16 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	store := Store(t.TempDir())
 	profile := t.TempDir()
 	source := GitSource{URL: repo, Ref: "refs/heads/main", Path: "words.tsv"}
+	validate := func(entries []Entry) error {
+		for _, entry := range entries {
+			if entry.POS != "名詞" {
+				return errors.New("unsupported test part of speech")
+			}
+		}
+		return nil
+	}
 	first := commit("どじょう\t初回\t名詞\n")
-	if err := store.AddGit(ctx, "example", source); err != nil {
+	if err := store.AddGit(ctx, "example", source, validate); err != nil {
 		t.Fatal(err)
 	}
 	check := func(revision, applied string) {
@@ -68,7 +76,7 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	check(first, first)
 
 	second := commit("どじょう\t更新\t名詞\n")
-	if err := store.UpdateGit(ctx, "example"); err != nil {
+	if err := store.UpdateGit(ctx, "example", validate); err != nil {
 		t.Fatal(err)
 	}
 	check(second, first)
@@ -76,13 +84,13 @@ func TestGitPackageUpdateAndSync(t *testing.T) {
 	check(second, second)
 
 	commit("どじょう\t無効\t不明な品詞\n")
-	if err := store.UpdateGit(ctx, "example"); err == nil {
+	if err := store.UpdateGit(ctx, "example", validate); err == nil {
 		t.Fatal("invalid update was accepted")
 	}
 	check(second, second)
 	pinned := source
 	pinned.Ref = first
-	metadata, data, err := fetchGitTSV(ctx, pinned)
+	metadata, data, err := fetchGitTSV(ctx, pinned, validate)
 	if err != nil || metadata.Revision != first || !strings.Contains(string(data), "初回") {
 		t.Fatalf("could not reproduce a pinned snapshot: %s, %v", metadata.Revision, err)
 	}

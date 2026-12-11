@@ -1,6 +1,6 @@
 //go:build darwin && arm64
 
-package proxy
+package mozc
 
 import (
 	"context"
@@ -13,6 +13,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+// MaxPayload is the maximum size of a Mozc request or reply.
+const MaxPayload = 16 << 20
 
 const (
 	mozcService         = "org.mozc.inputmethod.Japanese.Converter.session"
@@ -97,7 +100,8 @@ var loadMach = sync.OnceValues(func() (*machAPI, error) {
 	return api, nil
 })
 
-func mozcCall(ctx context.Context, input []byte) ([]byte, error) {
+// Call exchanges serialized Mozc commands over Mach IPC.
+func Call(ctx context.Context, input []byte) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}
@@ -170,7 +174,7 @@ func mozcCall(ctx context.Context, input []byte) ([]byte, error) {
 		(message.dataSize != 0 && address == 0) {
 		return nil, status.Error(codes.DataLoss, "invalid Mozc IPC reply")
 	}
-	if message.dataSize > maxPayload {
+	if message.dataSize > MaxPayload {
 		return nil, status.Error(codes.ResourceExhausted, "Mozc reply exceeds size limit")
 	}
 	output := make([]byte, message.dataSize)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/topazape/dojou/api/dictionaryv1"
+	"github.com/topazape/dojou/internal/adapter/mozc"
 	"github.com/topazape/dojou/internal/dictionary"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -43,7 +44,7 @@ func TestLocalDictionaryRPC(t *testing.T) {
 	profile := t.TempDir()
 	var reloads atomic.Int32
 	srv := grpc.NewServer()
-	Register(lifecycle, srv, store, profile, func(_ context.Context, request []byte) ([]byte, error) {
+	call := func(_ context.Context, request []byte) ([]byte, error) {
 		if !bytes.Equal(request, []byte{8, 15}) {
 			t.Errorf("unexpected Mozc command: %x", request)
 		}
@@ -52,7 +53,11 @@ func TestLocalDictionaryRPC(t *testing.T) {
 			<-releaseReload
 		}
 		return []byte{8, 0}, nil
-	})
+	}
+	Register(lifecycle, srv, store, profile, mozc.ValidateDictionary,
+		func(ctx context.Context, entries []dictionary.Entry) error {
+			return mozc.SyncDictionary(ctx, profile, entries, call)
+		})
 	defer srv.Stop()
 	defer func() {
 		select {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/topazape/dojou/internal/adapter/mozc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -85,12 +86,12 @@ func TestProxyMaxPayload(t *testing.T) {
 	conn, _ := testClient(t, func(_ context.Context, input []byte) ([]byte, error) {
 		return input, nil
 	})
-	input := bytes.Repeat([]byte{0x5a}, maxPayload)
+	input := bytes.Repeat([]byte{0x5a}, mozc.MaxPayload)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	output := new(wrapperspb.BytesValue)
 	err := conn.Invoke(ctx, callMethod, wrapperspb.Bytes(input), output,
-		grpc.MaxCallRecvMsgSize(maxPayload+16))
+		grpc.MaxCallRecvMsgSize(mozc.MaxPayload+16))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestMozcSessions(t *testing.T) {
 	if os.Getenv("DOJOU_TEST_MOZC") != "1" {
 		t.Skip("set DOJOU_TEST_MOZC=1 with the Mozc LaunchAgent registered")
 	}
-	conn, _ := testClient(t, mozcCall)
+	conn, _ := testClient(t, mozc.Call)
 	// Field and enum numbers come from Mozc's commands.proto and candidate_window.proto.
 	call := func(command, id uint64, key []byte) []byte {
 		t.Helper()

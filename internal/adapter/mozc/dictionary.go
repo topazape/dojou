@@ -1,23 +1,28 @@
-package dictionary
+package mozc
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/topazape/dojou/internal/fileio"
 	"golang.org/x/text/unicode/norm"
 	"golang.org/x/text/width"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
 const (
-	managedName = "dojou"
-	managedID   = 0x646f6a6f752d7631
-	maxEntries  = 1_000_000
+	managedName        = "dojou"
+	managedID          = 0x646f6a6f752d7631
+	maxEntries         = 1_000_000
+	maxDictionaryBytes = 512 << 20
 )
 
 // The numbers follow UserDictionary.PosType in Mozc's user_dictionary_storage.proto.
@@ -40,7 +45,13 @@ type mozcKey struct {
 	pos     uint64
 }
 
-func mozcDictionary(entries []Entry) ([]byte, error) {
+// ValidateDictionary checks that the entries can be stored as a Mozc dictionary.
+func ValidateDictionary(entries []dictionary.Entry) error {
+	_, err := mozcDictionary(entries)
+	return err
+}
+
+func mozcDictionary(entries []dictionary.Entry) ([]byte, error) {
 	posTypes := make(map[string]uint64, len(mozcPOS))
 	for number, name := range mozcPOS {
 		posTypes[name] = uint64(number)
@@ -143,8 +154,7 @@ func mozcIdentity(data []byte) (name string, id uint64, err error) {
 	return name, id, nil
 }
 
-// SyncMozc replaces the managed dictionary and asks the running Mozc to reload.
-func SyncMozc(profile string, entries []Entry, reload func() error) error {
+func syncDictionary(profile string, entries []dictionary.Entry, reload func() error) error {
 	var managed []byte
 	if len(entries) != 0 {
 		var err error
@@ -174,7 +184,7 @@ func SyncMozc(profile string, entries []Entry, reload func() error) error {
 			return errors.New("Mozc dictionary is not a regular file")
 		}
 		mode = info.Mode().Perm()
-		previous, err = readDictionary(path)
+		previous, err = fileio.ReadRegular(path, maxDictionaryBytes)
 		if err != nil {
 			return err
 		}
@@ -188,13 +198,13 @@ func SyncMozc(profile string, entries []Entry, reload func() error) error {
 	if bytes.Equal(updated, previous) {
 		return reload()
 	}
-	if err := replaceFile(path, updated, mode); err != nil {
+	if err := fileio.Replace(path, updated, mode); err != nil {
 		return err
 	}
 	if err := reload(); err != nil {
 		var restore error
 		if existed {
-			restore = replaceFile(path, previous, mode)
+			restore = fileio.Replace(path, previous, mode)
 		} else {
 			restore = os.Remove(path)
 		}
@@ -205,6 +215,45 @@ func SyncMozc(profile string, entries []Entry, reload func() error) error {
 			return errors.Join(err, fmt.Errorf("restore previous Mozc dictionary: %w", restore))
 		}
 		return err
+	}
+	return nil
+}
+
+// SyncDictionary replaces the managed dictionary and reloads it through Mozc IPC.
+func SyncDictionary(ctx context.Context, profile string, entries []dictionary.Entry, call func(context.Context, []byte) ([]byte, error)) error {
+	return syncDictionary(profile, entries, func() error { return reload(ctx, call) })
+}
+
+func reload(ctx context.Context, call func(context.Context, []byte) ([]byte, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	// commands.Input.type = RELOAD_AND_WAIT (15).
+	request := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 15)
+	data, err := call(ctx, request)
+	if err != nil {
+		return fmt.Errorf("reload Mozc dictionary: %w", err)
+	}
+	hasID := false
+	for len(data) != 0 {
+		tag, kind, n := protowire.ConsumeField(data)
+		if n < 0 {
+			return fmt.Errorf("decode Mozc reload response: %w", protowire.ParseError(n))
+		}
+		if kind == protowire.VarintType {
+			switch tag {
+			case 1: // commands.Output.id is set for sessionless responses.
+				hasID = true
+			case 11: // commands.Output.error_code
+				_, _, header := protowire.ConsumeTag(data[:n])
+				if code, _ := protowire.ConsumeVarint(data[header:n]); code != 0 {
+					return fmt.Errorf("Mozc rejected dictionary reload (code %d)", code)
+				}
+			}
+		}
+		data = data[n:]
+	}
+	if !hasID {
+		return errors.New("invalid Mozc reload response: missing session ID")
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/topazape/dojou/internal/adapter/mozc"
 	"github.com/topazape/dojou/internal/dictionary"
 	"github.com/topazape/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
@@ -22,7 +23,6 @@ import (
 
 const (
 	callMethod = "/dojou.mozc.v1.Mozc/Call"
-	maxPayload = 16 << 20
 )
 
 type proxy struct {
@@ -34,8 +34,8 @@ func newServer(call func(context.Context, []byte) ([]byte, error)) *grpc.Server 
 		// BDP probes can exceed the Swift client's HTTP/2 control frame rate limit
 		// during continuous input. Keep the default window size and disable probing.
 		grpc.StaticConnWindowSize(65535),
-		grpc.MaxRecvMsgSize(maxPayload+16),
-		grpc.MaxSendMsgSize(maxPayload+16),
+		grpc.MaxRecvMsgSize(mozc.MaxPayload+16),
+		grpc.MaxSendMsgSize(mozc.MaxPayload+16),
 	)
 	// BytesValue already has generated Go bindings. Register the single RPC directly.
 	server.RegisterService(&grpc.ServiceDesc{
@@ -57,7 +57,7 @@ func handleCall(service any, ctx context.Context, decode func(any) error, interc
 		if len(input) == 0 {
 			return nil, status.Error(codes.InvalidArgument, "empty Mozc input")
 		}
-		if len(input) > maxPayload {
+		if len(input) > mozc.MaxPayload {
 			return nil, status.Error(codes.ResourceExhausted, "Mozc input exceeds size limit")
 		}
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -133,8 +133,11 @@ func Serve(ctx context.Context, dir string, store dictionary.Store, profile stri
 		return err
 	}
 	defer cleanup()
-	server := newServer(mozcCall)
-	dictionaryrpc.Register(ctx, server, store, profile, mozcCall)
+	server := newServer(mozc.Call)
+	dictionaryrpc.Register(ctx, server, store, profile, mozc.ValidateDictionary,
+		func(ctx context.Context, entries []dictionary.Entry) error {
+			return mozc.SyncDictionary(ctx, profile, entries, mozc.Call)
+		})
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {

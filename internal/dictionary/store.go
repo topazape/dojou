@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,13 +15,12 @@ import (
 	"syscall"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/topazape/dojou/internal/fileio"
 )
 
-const (
-	// MaxTSVBytes is the maximum size of a source dictionary.
-	MaxTSVBytes        = 512 << 20
-	maxDictionaryBytes = MaxTSVBytes
-)
+// MaxTSVBytes is the maximum size of a source dictionary.
+const MaxTSVBytes = 512 << 20
 
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
@@ -101,14 +99,14 @@ func (s Store) Add(name, source string) error {
 	if err := availableName(path); err != nil {
 		return err
 	}
-	data, err := readDictionary(source)
+	data, err := fileio.ReadRegular(source, MaxTSVBytes)
 	if err != nil {
 		return err
 	}
 	if _, err := parseTSV(data); err != nil {
 		return err
 	}
-	return replaceFile(path, data, 0600)
+	return fileio.Replace(path, data, 0600)
 }
 
 func availableName(local string) error {
@@ -171,7 +169,7 @@ func (s Store) snapshot() ([]Entry, map[string]gitRevision, error) {
 		if err == nil {
 			revisions[name] = metadata
 		} else if errors.Is(err, os.ErrNotExist) {
-			data, err = readDictionary(local)
+			data, err = fileio.ReadRegular(local, MaxTSVBytes)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("dictionary %q: %w", name, err)
@@ -207,50 +205,8 @@ func (s Store) Sync(profile string, apply func([]Entry) error) error {
 	if err != nil {
 		return err
 	}
-	if err := replaceFile(receipt, data, 0600); err != nil {
+	if err := fileio.Replace(receipt, data, 0600); err != nil {
 		return fmt.Errorf("dictionary applied, but could not record Git revisions: %w", err)
 	}
 	return nil
-}
-
-func readDictionary(path string) ([]byte, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxDictionaryBytes {
-		return nil, fmt.Errorf("%s: expected a regular dictionary file within the size limit", path)
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxDictionaryBytes+1))
-	if int64(len(data)) > maxDictionaryBytes {
-		return nil, fmt.Errorf("%s: dictionary exceeds the size limit", path)
-	}
-	return data, err
-}
-
-func replaceFile(path string, data []byte, mode os.FileMode) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), ".dojou-dictionary-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	defer temp.Close()
-	if err := temp.Chmod(mode); err != nil {
-		return err
-	}
-	if _, err := temp.Write(data); err != nil {
-		return err
-	}
-	if err := temp.Sync(); err != nil {
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
 }
