@@ -1,6 +1,6 @@
 # dojou
 
-dojou は macOS 上で動く Mozc の IPC プロキシです。Unix ドメインソケットで gRPC リクエストを受信し、Mach IPC で Mozc Server に転送して、その応答を返します。
+dojou は macOS 上で動く日本語入力用の変換サービスです。Unix ドメインソケットで gRPC リクエストを受信し、Mozc Adapter が Mach IPC で Mozc Server に接続します。
 
 ## 動作環境
 
@@ -28,9 +28,13 @@ CGO_ENABLED=0 go build -o /tmp/dojou ./cmd/dojou
 
 接続先は `unix:///tmp/dojou-<UID>/mozc.sock` です。`<UID>` は `id -u` で確認できます。ディレクトリの権限は `0700`、ソケットは `0600` です。
 
-[API 定義](api/mozc.proto) の `/dojou.mozc.v1.Mozc/Call` に、シリアライズした Mozc の `commands.Input` を `google.protobuf.BytesValue.value` に入れて送信します。応答の `value` に入るのは、Mozc の `commands.Output` のバイト列です。Mozc のエラーコードは `Output` に含まれ、Mach IPC の通信エラーは gRPC ステータスで返ります。ペイロードの上限は送受信ともに 16 MiB です。
+通常の入力には [Common Conversion API](api/conversion.proto) の `dojou.ime.v1.InputMethod` を使います。`Open` で入力コンテキストを取得し、`Apply` で打鍵・確定・リセットを送信し、`Close` で閉じます。有効なコンテキストは一つです。確定文字列は応答順に一度だけ挿入してから表示を更新します。
 
-クライアントは `CREATE_SESSION` で取得した ID を後続の操作に渡し、使い終えたら `DELETE_SESSION` を送信します。タイムアウトまでに応答が届かなくても、Mozc が操作を処理している場合があります。dojou はリクエストを自動で再送せず、入力や変換結果をログに出力しません。
+ライブ変換の設定は `dojou.ime.v1.ConversionSettings` で取得・更新できます。設定は辞書保存ディレクトリの親にある `live-conversion` に保存され、次の入力開始時に反映されます。
+
+Mozc 設定と学習履歴の管理には [Mozc 専用 API](api/mozc.proto) の `/dojou.mozc.v1.Mozc/Call` に、シリアライズした Mozc の `commands.Input` を `google.protobuf.BytesValue.value` に入れて送信します。応答の `value` に入るのは、Mozc の `commands.Output` のバイト列です。Mozc のエラーコードは `Output` に含まれ、Mach IPC の通信エラーは gRPC ステータスで返ります。ペイロードの上限は送受信ともに 16 MiB です。
+
+Mozc 専用 API で変換セッションを使用するクライアントは `CREATE_SESSION` で取得した ID を後続の操作に渡し、使い終えたら `DELETE_SESSION` を送信します。タイムアウトまでに応答が届かなくても、Mozc が操作を処理している場合があります。dojou はリクエストを自動で再送せず、入力や変換結果をログに出力しません。
 
 ## ローカル辞書
 
@@ -87,3 +91,25 @@ CGO_ENABLED=0 DOJOU_TEST_MOZC=1 go test -count=1 ./...
 ```
 
 最初のコマンドは Mach メッセージの配置、バイト列の中継、ソケットの権限、二重起動の防止、異常終了後の再起動を検証します。次のコマンドでは登録済みの Mozc LaunchAgent を使い、gRPC 経由で二つのセッションを作って別々の入力を変換します。
+
+### Protobuf の生成
+
+共通スキーマを変更したら、dojou のルートから Go バインディングと隣接する Yanagi チェックアウトの Swift バインディングを更新します。必要なツールは `protoc`、`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-swift` です。
+
+```sh
+protoc -I api --go_out=. --go_opt=module=github.com/topazape/dojou \
+  --go-grpc_out=. --go-grpc_opt=module=github.com/topazape/dojou conversion.proto
+protoc -I api --swift_out=../yanagi/app/Sources/YanagiConversionProto \
+  --swift_opt=Visibility=Public conversion.proto
+```
+
+Mozc Adapter 内部の Go 型は、Yanagi の `scripts/fetch-mozc-proto.sh` と同じ Mozc リビジョン（`2b9916deb8204f121a91e6ddad7bf88f0567d706`）のスキーマから生成しています。Yanagi 側でスキーマを取得した後、dojou のルートから実行します。
+
+```bash
+args=()
+for name in commands candidate_window config engine_builder; do
+  args+=("--go_opt=Mprotocol/$name.proto=github.com/topazape/dojou/internal/adapter/mozc/wire;wire")
+done
+protoc -I ../yanagi/app/.mozc-proto --go_out=. --go_opt=module=github.com/topazape/dojou \
+  "${args[@]}" protocol/{commands,candidate_window,config,engine_builder}.proto
+```

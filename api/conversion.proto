@@ -1,0 +1,151 @@
+syntax = "proto3";
+package dojou.ime.v1;
+option go_package = "github.com/topazape/dojou/api/imev1";
+
+import "google/protobuf/empty.proto";
+
+// One active context per daemon. Open supersedes any previously active context.
+service InputMethod {
+  rpc Open(google.protobuf.Empty) returns (InputContext);
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+  // Closing an inactive context succeeds without changing the active context.
+  rpc Close(InputContext) returns (google.protobuf.Empty);
+}
+
+// Conversion preferences are managed separately from input operations.
+service ConversionSettings {
+  rpc Get(google.protobuf.Empty) returns (LiveConversionSetting);
+  rpc Set(LiveConversionSetting) returns (LiveConversionSetting);
+}
+
+message LiveConversionSetting {
+  optional bool enabled = 1;
+  // Initialize only when dojou has no saved preference.
+  bool initialize_only = 2;
+}
+
+message InputContext {
+  uint64 id = 1;
+}
+
+message ApplyRequest {
+  uint64 context_id = 1;
+  SurroundingText surrounding = 2;
+  oneof input {
+    KeyEvent key = 3;
+    google.protobuf.Empty commit = 4;
+    google.protobuf.Empty reset = 5;
+    AcceptCandidate accept_candidate = 6;
+  }
+}
+
+message KeyEvent {
+  oneof key {
+    string character = 1;
+    NamedKey named_key = 2;
+  }
+  optional string unmodified_character = 3;
+  repeated Modifier modifiers = 4;
+  bool release = 5;
+}
+
+enum NamedKey {
+  KEY_UNSPECIFIED = 0;
+  KEY_SPACE = 1;
+  KEY_ENTER = 2;
+  KEY_ESCAPE = 3;
+  KEY_TAB = 4;
+  KEY_BACKSPACE = 5;
+  KEY_DELETE = 6;
+  KEY_LEFT = 7;
+  KEY_RIGHT = 8;
+  KEY_UP = 9;
+  KEY_DOWN = 10;
+  KEY_HOME = 11;
+  KEY_END = 12;
+  KEY_PAGE_UP = 13;
+  KEY_PAGE_DOWN = 14;
+  KEY_F6 = 15;
+  KEY_F7 = 16;
+  KEY_F8 = 17;
+  KEY_F9 = 18;
+  KEY_F10 = 19;
+  KEY_KANA = 20;
+  KEY_EISU = 21;
+}
+
+enum Modifier {
+  MODIFIER_UNSPECIFIED = 0;
+  MODIFIER_SHIFT = 1;
+  MODIFIER_CONTROL = 2;
+  MODIFIER_ALT = 3;
+  MODIFIER_SUPER = 4;
+}
+
+// Text around the selection, excluding preedit. An omitted field is unknown;
+// an empty string is a known empty side of the selection.
+message SurroundingText {
+  optional string before = 1;
+  optional string after = 2;
+}
+
+// A candidate ID is valid only within the specified display revision.
+message AcceptCandidate {
+  uint64 revision = 1;
+  uint32 id = 2;
+}
+
+message ApplyResponse {
+  bool consumed = 1;
+  // Insert once, in order, before applying the display, even if consumed is false.
+  repeated string committed_text = 2;
+  // Present on every successful Apply. Omitted preedit and candidates clear their respective display.
+  DisplayState display = 3;
+}
+
+message DisplayState {
+  Preedit preedit = 1;
+  CandidatePanel candidates = 2;
+  uint64 revision = 3;
+}
+
+// All offsets are Unicode scalar indices.
+message Preedit {
+  string text = 1;
+  uint32 caret = 2;
+  repeated Span decorations = 3;
+  repeated Span clauses = 4;
+  optional uint32 focused_clause = 5;
+}
+
+// A half-open range.
+message Span {
+  uint32 start = 1;
+  uint32 end = 2;
+  Decoration decoration = 3;
+}
+
+enum Decoration {
+  DECORATION_UNSPECIFIED = 0;
+  DECORATION_UNDERLINE = 1;
+  DECORATION_DOUBLE_UNDERLINE = 2;
+  DECORATION_HIGHLIGHT = 3;
+  DECORATION_REVERSE = 4;
+}
+
+message CandidatePanel {
+  repeated Candidate items = 1;
+  optional uint32 focused_index = 2; // Zero-based index into items.
+  optional uint32 page = 3; // Zero-based page number.
+  optional uint32 total_pages = 4;
+  bool is_sub_candidate_panel = 5;
+}
+
+message Candidate {
+  uint32 id = 1;
+  string text = 2;
+  optional string description = 3;
+  optional string shortcut = 4;
+  bool has_sub_candidates = 5;
+  bool is_pictograph = 6;
+}
