@@ -4,12 +4,14 @@ package dictionary
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"unicode"
@@ -92,11 +94,8 @@ func (s Store) Add(name, source string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("dictionary %q is already registered", name)
+	if err := availableName(path); err != nil {
+		return err
 	}
 	data, err := readDictionary(source)
 	if err != nil {
@@ -108,12 +107,26 @@ func (s Store) Add(name, source string) error {
 	return replaceFile(path, data, 0600)
 }
 
+func availableName(local string) error {
+	for _, filename := range []string{local, gitPath(local)} {
+		if _, err := os.Lstat(filename); err == nil {
+			return errors.New("dictionary name is already registered")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s Store) Remove(name string) error {
-	path, err := s.path(name)
+	local, err := s.path(name)
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	if err := os.Remove(local); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.Remove(gitPath(local))
 }
 
 func (s Store) List() ([]string, error) {
@@ -121,37 +134,91 @@ func (s Store) List() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	seen := make(map[string]bool)
 	var names []string
 	for _, file := range files {
-		name, ok := strings.CutSuffix(file.Name(), ".tsv")
-		if ok && packageName.MatchString(name) && file.Type().IsRegular() {
-			names = append(names, name)
+		name, ok := strings.CutSuffix(file.Name(), gitSuffix)
+		if !ok {
+			name, ok = strings.CutSuffix(file.Name(), ".tsv")
 		}
+		if !ok || !packageName.MatchString(name) || !file.Type().IsRegular() {
+			continue
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("multiple snapshots for dictionary %q", name)
+		}
+		seen[name] = true
+		names = append(names, name)
 	}
+	sort.Strings(names)
 	return names, nil
 }
 
 func (s Store) Entries() ([]Entry, error) {
+	entries, _, err := s.snapshot()
+	return entries, err
+}
+
+func (s Store) snapshot() ([]Entry, map[string]gitRevision, error) {
 	names, err := s.List()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	revisions := make(map[string]gitRevision)
 	var all []Entry
 	for _, name := range names {
-		data, err := readDictionary(filepath.Join(string(s), name+".tsv"))
+		local, _ := s.path(name)
+		metadata, data, err := loadGitTSV(gitPath(local), true)
+		if err == nil {
+			revisions[name] = metadata
+		} else if errors.Is(err, os.ErrNotExist) {
+			data, err = readDictionary(local)
+		}
 		if err != nil {
-			return nil, err
+			return nil, nil, fmt.Errorf("dictionary %q: %w", name, err)
 		}
 		entries, err := parseTSV(data)
 		if err != nil {
-			return nil, fmt.Errorf("dictionary %q: %w", name, err)
+			return nil, nil, fmt.Errorf("dictionary %q: %w", name, err)
 		}
 		all = append(all, entries...)
 	}
-	return all, nil
+	return all, revisions, nil
+}
+
+// Sync records which Git snapshots were applied after the engine update succeeds.
+func (s Store) Sync(apply func([]Entry) error) error {
+	entries, revisions, err := s.snapshot()
+	if err != nil {
+		return err
+	}
+	receipt := s.receiptPath()
+	// Invalidate the old receipt before touching Mozc so an interrupted sync
+	// cannot report an outdated revision as still applied.
+	if err := os.Remove(receipt); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := apply(entries); err != nil {
+		return err
+	}
+	if len(revisions) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(revisions)
+	if err != nil {
+		return err
+	}
+	if err := replaceFile(receipt, data, 0600); err != nil {
+		return fmt.Errorf("dictionary applied, but could not record Git revisions: %w", err)
+	}
+	return nil
 }
 
 func readDictionary(path string) ([]byte, error) {
+	return readBoundedDictionary(path, maxDictionaryBytes)
+}
+
+func readBoundedDictionary(path string, maxBytes int64) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -161,12 +228,12 @@ func readDictionary(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxDictionaryBytes {
-		return nil, fmt.Errorf("%s: expected a regular dictionary file up to 512 MiB", path)
+	if !info.Mode().IsRegular() || info.Size() > maxBytes {
+		return nil, fmt.Errorf("%s: expected a regular dictionary file within the size limit", path)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxDictionaryBytes+1))
-	if len(data) > maxDictionaryBytes {
-		return nil, fmt.Errorf("%s: dictionary exceeds 512 MiB", path)
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("%s: dictionary exceeds the size limit", path)
 	}
 	return data, err
 }

@@ -19,12 +19,14 @@ import (
 )
 
 func runDictionary(args []string, state, profile, socket string) error {
+	const usage = "usage: dojou dict add <name> <file.tsv> | add <name> --git <URL> --ref <ref> --path <TSV> | list | update <name> | remove <name> | sync"
 	if len(args) == 0 {
-		return errors.New("usage: dojou dict add <name> <file.tsv> | list | remove <name> | sync")
+		return errors.New(usage)
 	}
-	expected := map[string]int{"add": 3, "list": 1, "remove": 2, "sync": 1}
-	if count, ok := expected[args[0]]; !ok || len(args) != count {
-		return errors.New("usage: dojou dict add <name> <file.tsv> | list | remove <name> | sync")
+	gitAdd := len(args) == 8 && args[0] == "add" && args[2] == "--git" && args[4] == "--ref" && args[6] == "--path"
+	expected := map[string]int{"add": 3, "list": 1, "update": 2, "remove": 2, "sync": 1}
+	if len(args) != expected[args[0]] && !gitAdd {
+		return errors.New(usage)
 	}
 
 	store := dictionary.Store(state)
@@ -35,24 +37,40 @@ func runDictionary(args []string, state, profile, socket string) error {
 	defer unlock()
 	switch args[0] {
 	case "add":
+		if gitAdd {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			return store.AddGit(ctx, args[1], dictionary.GitSource{URL: args[3], Ref: args[5], Path: args[7]})
+		}
 		return store.Add(args[1], args[2])
+	case "update":
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		return store.UpdateGit(ctx, args[1])
 	case "remove":
 		return store.Remove(args[1])
 	case "list":
-		names, err := store.List()
+		packages, err := store.Packages()
 		if err != nil {
 			return err
 		}
-		for _, name := range names {
-			fmt.Println(name)
+		for _, pkg := range packages {
+			if pkg.Source == nil {
+				fmt.Println(pkg.Name)
+				continue
+			}
+			applied := pkg.Applied
+			if applied == "" {
+				applied = "-"
+			}
+			fmt.Printf("%s\tgit=%s\tref=%s\tpath=%s\tfetched=%s\tapplied=%s\n",
+				pkg.Name, pkg.Source.URL, pkg.Source.Ref, pkg.Source.Path, pkg.Revision, applied)
 		}
 		return nil
 	case "sync":
-		entries, err := store.Entries()
-		if err != nil {
-			return err
-		}
-		return dictionary.SyncMozc(profile, entries, func() error { return reloadMozc(socket) })
+		return store.Sync(func(entries []dictionary.Entry) error {
+			return dictionary.SyncMozc(profile, entries, func() error { return reloadMozc(socket) })
+		})
 	}
 	return nil
 }
