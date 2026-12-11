@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/topazape/dojou/internal/fileio"
 )
 
 const gitSuffix = ".git-tsv"
@@ -40,7 +42,7 @@ func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-func fetchGitTSV(ctx context.Context, source GitSource) (gitRevision, []byte, error) {
+func fetchGitTSV(ctx context.Context, source GitSource, validate func([]Entry) error) (gitRevision, []byte, error) {
 	if source.URL == "" || strings.ContainsAny(source.URL, "\r\n") ||
 		len(source.URL)+len(source.Ref)+len(source.Path) > 8192 {
 		return gitRevision{}, nil, errors.New("invalid Git dictionary source")
@@ -104,15 +106,15 @@ func fetchGitTSV(ctx context.Context, source GitSource) (gitRevision, []byte, er
 	if err := cmd.Start(); err != nil {
 		return gitRevision{}, nil, err
 	}
-	tsv, readErr := io.ReadAll(io.LimitReader(pipe, maxDictionaryBytes+1))
-	if readErr != nil || len(tsv) > maxDictionaryBytes {
+	tsv, readErr := io.ReadAll(io.LimitReader(pipe, MaxTSVBytes+1))
+	if readErr != nil || len(tsv) > MaxTSVBytes {
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
 	switch {
 	case readErr != nil:
 		return gitRevision{}, nil, readErr
-	case len(tsv) > maxDictionaryBytes:
+	case len(tsv) > MaxTSVBytes:
 		return gitRevision{}, nil, errors.New("Git dictionary exceeds 512 MiB")
 	case waitErr != nil:
 		return gitRevision{}, nil, fmt.Errorf("read Git dictionary: %w", waitErr)
@@ -121,13 +123,13 @@ func fetchGitTSV(ctx context.Context, source GitSource) (gitRevision, []byte, er
 	if err != nil {
 		return gitRevision{}, nil, err
 	}
-	if _, err := mozcDictionary(entries); err != nil {
+	if err := validate(entries); err != nil {
 		return gitRevision{}, nil, err
 	}
 	return gitRevision{Source: source, Revision: revision}, tsv, nil
 }
 
-func (s Store) AddGit(ctx context.Context, name string, source GitSource) error {
+func (s Store) AddGit(ctx context.Context, name string, source GitSource, validate func([]Entry) error) error {
 	local, err := s.path(name)
 	if err != nil {
 		return err
@@ -135,7 +137,7 @@ func (s Store) AddGit(ctx context.Context, name string, source GitSource) error 
 	if err := availableName(local); err != nil {
 		return err
 	}
-	metadata, tsv, err := fetchGitTSV(ctx, source)
+	metadata, tsv, err := fetchGitTSV(ctx, source, validate)
 	if err != nil {
 		return err
 	}
@@ -150,8 +152,10 @@ func (s Store) AddGit(ctx context.Context, name string, source GitSource) error 
 	return saveGitTSV(ctx, gitPath(local), metadata, tsv)
 }
 
-func (s Store) UpdateGit(ctx context.Context, name string) error {
-	return s.updateGit(ctx, name, fetchGitTSV)
+func (s Store) UpdateGit(ctx context.Context, name string, validate func([]Entry) error) error {
+	return s.updateGit(ctx, name, func(ctx context.Context, source GitSource) (gitRevision, []byte, error) {
+		return fetchGitTSV(ctx, source, validate)
+	})
 }
 
 func (s Store) updateGit(ctx context.Context, name string, fetch func(context.Context, GitSource) (gitRevision, []byte, error)) error {
@@ -209,7 +213,7 @@ func saveGitTSV(ctx context.Context, file string, metadata gitRevision, tsv []by
 		return err
 	}
 	// Metadata and TSV are committed by the same rename.
-	return replaceFile(file, append(append(header, '\n'), tsv...), 0600)
+	return fileio.Replace(file, append(append(header, '\n'), tsv...), 0600)
 }
 
 func loadGitTSV(file string, includeTSV bool) (gitRevision, []byte, error) {
@@ -222,7 +226,7 @@ func loadGitTSV(file string, includeTSV bool) (gitRevision, []byte, error) {
 	if err != nil {
 		return gitRevision{}, nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxDictionaryBytes+65536 {
+	if !info.Mode().IsRegular() || info.Size() > MaxTSVBytes+65536 {
 		return gitRevision{}, nil, errors.New("invalid Git dictionary snapshot")
 	}
 	reader := bufio.NewReaderSize(f, 65536)
@@ -237,8 +241,8 @@ func loadGitTSV(file string, includeTSV bool) (gitRevision, []byte, error) {
 	if !includeTSV {
 		return metadata, nil, nil
 	}
-	tsv, err := io.ReadAll(io.LimitReader(reader, maxDictionaryBytes+1))
-	if len(tsv) > maxDictionaryBytes {
+	tsv, err := io.ReadAll(io.LimitReader(reader, MaxTSVBytes+1))
+	if len(tsv) > MaxTSVBytes {
 		return gitRevision{}, nil, errors.New("Git dictionary exceeds 512 MiB")
 	}
 	return metadata, tsv, err

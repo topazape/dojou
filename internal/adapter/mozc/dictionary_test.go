@@ -1,4 +1,4 @@
-package dictionary
+package mozc
 
 import (
 	"bytes"
@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/topazape/dojou/internal/dictionary"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
 func TestLocalPackagesAndMozcSync(t *testing.T) {
-	store := Store(filepath.Join(t.TempDir(), "packages"))
+	store := dictionary.Store(filepath.Join(t.TempDir(), "packages"))
 	unlock, err := store.Lock()
 	if err != nil {
 		t.Fatal(err)
@@ -27,11 +28,6 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, _, err := store.snapshot()
-	if err != nil || len(entries) != 2 {
-		t.Fatalf("read registered dictionaries: entries=%d, err=%v", len(entries), err)
-	}
-
 	profile := t.TempDir()
 	path := filepath.Join(profile, "user_dictionary.db")
 	other := protowire.AppendString(protowire.AppendTag(nil, 3, protowire.BytesType), "personal")
@@ -39,9 +35,14 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 	if err := os.WriteFile(path, existing, 0600); err != nil {
 		t.Fatal(err)
 	}
-	checkSync := func(entries []Entry) []byte {
+	checkSync := func(count int) []byte {
 		t.Helper()
-		if err := SyncMozc(profile, entries, func() error { return nil }); err != nil {
+		if err := store.Sync(profile, func(entries []dictionary.Entry) error {
+			if len(entries) != count {
+				t.Fatalf("expected %d entries, got %d", count, len(entries))
+			}
+			return syncDictionary(profile, entries, func() error { return nil })
+		}); err != nil {
 			t.Fatal(err)
 		}
 		out, err := os.ReadFile(path)
@@ -50,17 +51,17 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 		}
 		return out
 	}
-	first := checkSync(entries)
+	first := checkSync(2)
 	if !bytes.HasPrefix(first, existing) || bytes.Count(first, []byte("どじょう")) != 1 {
 		t.Fatal("sync failed to preserve the existing dictionary or deduplicate and normalize the managed entry")
 	}
-	if !bytes.Equal(checkSync(entries), first) {
+	if !bytes.Equal(checkSync(2), first) {
 		t.Fatal("sync is not idempotent")
 	}
 
 	reloadErr := errors.New("reload failed")
 	reloadCalls := 0
-	err = SyncMozc(profile, nil, func() error {
+	err = syncDictionary(profile, nil, func() error {
 		reloadCalls++
 		if reloadCalls == 1 {
 			return reloadErr
@@ -78,11 +79,7 @@ func TestLocalPackagesAndMozcSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, _, err = store.snapshot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(checkSync(entries), existing) {
+	if !bytes.Equal(checkSync(0), existing) {
 		t.Fatal("removing all packages changed the existing dictionary")
 	}
 }
@@ -94,7 +91,7 @@ func TestInvalidMozcSyncKeepsStorage(t *testing.T) {
 	if err := os.WriteFile(path, previous, 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := SyncMozc(profile, []Entry{{Reading: "なまえ", Word: "名前", POS: "unknown"}}, func() error {
+	err := syncDictionary(profile, []dictionary.Entry{{Reading: "なまえ", Word: "名前", POS: "unknown"}}, func() error {
 		t.Fatal("invalid input must not request reload")
 		return nil
 	})

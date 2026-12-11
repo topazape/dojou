@@ -3,7 +3,6 @@ package dictionaryrpc
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -21,12 +19,22 @@ type server struct {
 	dictionaryv1.UnimplementedDictionaryServer
 	lifecycle context.Context
 	store     dictionary.Store
-	profile   string
-	mozcCall  func(context.Context, []byte) ([]byte, error)
+	dataDir   string
+	validate  func([]dictionary.Entry) error
+	apply     func(context.Context, []dictionary.Entry) error
 }
 
-func Register(lifecycle context.Context, registrar grpc.ServiceRegistrar, store dictionary.Store, profile string, mozcCall func(context.Context, []byte) ([]byte, error)) {
-	dictionaryv1.RegisterDictionaryServer(registrar, &server{lifecycle: lifecycle, store: store, profile: profile, mozcCall: mozcCall})
+func Register(
+	lifecycle context.Context,
+	registrar grpc.ServiceRegistrar,
+	store dictionary.Store,
+	dataDir string,
+	validate func([]dictionary.Entry) error,
+	apply func(context.Context, []dictionary.Entry) error,
+) {
+	dictionaryv1.RegisterDictionaryServer(registrar, &server{
+		lifecycle: lifecycle, store: store, dataDir: dataDir, validate: validate, apply: apply,
+	})
 }
 
 func (s *server) withStore(ctx context.Context, operation func() error) (*emptypb.Empty, error) {
@@ -151,14 +159,14 @@ func (s *server) AddGit(ctx context.Context, req *dictionaryv1.AddGitRequest) (*
 	}
 	source := req.GetSource()
 	return s.runGit(ctx, func(ctx context.Context) error {
-		return s.store.AddGit(ctx, req.GetName(), dictionary.GitSource{URL: source.GetUrl(), Ref: source.GetRef(), Path: source.GetPath()})
+		return s.store.AddGit(ctx, req.GetName(), dictionary.GitSource{URL: source.GetUrl(), Ref: source.GetRef(), Path: source.GetPath()}, s.validate)
 	})
 }
 
 func (s *server) List(ctx context.Context, _ *emptypb.Empty) (*dictionaryv1.ListResponse, error) {
 	result := &dictionaryv1.ListResponse{Directory: string(s.store)}
 	_, err := s.withStore(ctx, func() error {
-		packages, err := s.store.Packages(s.profile)
+		packages, err := s.store.Packages(s.dataDir)
 		if err != nil {
 			return err
 		}
@@ -179,7 +187,7 @@ func (s *server) List(ctx context.Context, _ *emptypb.Empty) (*dictionaryv1.List
 
 func (s *server) Update(ctx context.Context, req *dictionaryv1.PackageName) (*emptypb.Empty, error) {
 	return s.runGit(ctx, func(ctx context.Context) error {
-		return s.store.UpdateGit(ctx, req.GetName())
+		return s.store.UpdateGit(ctx, req.GetName(), s.validate)
 	})
 }
 
@@ -189,45 +197,9 @@ func (s *server) Remove(ctx context.Context, req *dictionaryv1.PackageName) (*em
 
 func (s *server) Sync(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
 	return s.withStore(ctx, func() error {
-		return s.store.Sync(s.profile, func(entries []dictionary.Entry) error {
+		return s.store.Sync(s.dataDir, func(entries []dictionary.Entry) error {
 			// Finish the reload or rollback even when the client disconnects.
-			return dictionary.SyncMozc(s.profile, entries, func() error {
-				return s.reloadMozc(context.WithoutCancel(ctx))
-			})
+			return s.apply(context.WithoutCancel(ctx), entries)
 		})
 	})
-}
-
-func (s *server) reloadMozc(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	// commands.Input.type = RELOAD_AND_WAIT (15).
-	request := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 15)
-	data, err := s.mozcCall(ctx, request)
-	if err != nil {
-		return fmt.Errorf("reload Mozc dictionary: %w", err)
-	}
-	hasID := false
-	for len(data) != 0 {
-		tag, kind, n := protowire.ConsumeField(data)
-		if n < 0 {
-			return fmt.Errorf("decode Mozc reload response: %w", protowire.ParseError(n))
-		}
-		if kind == protowire.VarintType {
-			switch tag {
-			case 1: // commands.Output.id is set for sessionless responses.
-				hasID = true
-			case 11: // commands.Output.error_code
-				_, _, header := protowire.ConsumeTag(data[:n])
-				if code, _ := protowire.ConsumeVarint(data[header:n]); code != 0 {
-					return fmt.Errorf("Mozc rejected dictionary reload (code %d)", code)
-				}
-			}
-		}
-		data = data[n:]
-	}
-	if !hasID {
-		return errors.New("invalid Mozc reload response: missing session ID")
-	}
-	return nil
 }
