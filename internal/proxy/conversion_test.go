@@ -5,13 +5,11 @@ package proxy
 import (
 	"context"
 	"net"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 
 	api "github.com/topazape/dojou/api/imev1"
 	"github.com/topazape/dojou/internal/adapter/mozc/wire"
-	"github.com/topazape/dojou/internal/conversion"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -22,14 +20,10 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-func conversionTestClient(tb testing.TB, call func(context.Context, []byte) ([]byte, error)) *grpc.ClientConn {
+func conversionTestClient(tb testing.TB, liveConversion bool, call func(context.Context, []byte) ([]byte, error)) *grpc.ClientConn {
 	tb.Helper()
 	server := newServer(call)
-	settings, err := conversion.LoadSettings(filepath.Join(tb.TempDir(), "live-conversion"))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	registerConversion(server, call, settings)
+	registerConversion(server, call, liveConversion)
 	listener := bufconn.Listen(128 * 1024)
 	go func() { _ = server.Serve(listener) }()
 	tb.Cleanup(server.Stop)
@@ -47,7 +41,7 @@ func conversionTestClient(tb testing.TB, call func(context.Context, []byte) ([]b
 
 func TestCommonConversionLifecycle(t *testing.T) {
 	var failNext atomic.Bool
-	conn := conversionTestClient(t, func(_ context.Context, data []byte) ([]byte, error) {
+	conn := conversionTestClient(t, false, func(_ context.Context, data []byte) ([]byte, error) {
 		input := new(wire.Input)
 		if err := proto.Unmarshal(data, input); err != nil {
 			return nil, err
@@ -59,16 +53,6 @@ func TestCommonConversionLifecycle(t *testing.T) {
 	})
 	ctx := context.Background()
 	client := api.NewInputMethodClient(conn)
-	settings := api.NewConversionSettingsClient(conn)
-	if setting, err := settings.Get(ctx, &emptypb.Empty{}); err != nil || setting.Enabled != nil {
-		t.Fatalf("initial settings = %v, %v", setting, err)
-	}
-	for _, initializeOnly := range []bool{false, true} {
-		setting, err := settings.Set(ctx, &api.LiveConversionSetting{Enabled: proto.Bool(!initializeOnly), InitializeOnly: initializeOnly})
-		if err != nil || !setting.GetEnabled() {
-			t.Fatalf("settings = %v, %v", setting, err)
-		}
-	}
 	open := func() uint64 {
 		t.Helper()
 		value, err := client.Open(ctx, &emptypb.Empty{})
@@ -117,6 +101,38 @@ func TestCommonConversionLifecycle(t *testing.T) {
 	}
 }
 
+func TestLiveConversionFromServerConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+	}{{"off", false}, {"on", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var preview atomic.Bool
+			conn := conversionTestClient(t, tc.enabled, func(_ context.Context, data []byte) ([]byte, error) {
+				var input wire.Input
+				if err := proto.Unmarshal(data, &input); err != nil {
+					return nil, err
+				}
+				if input.GetKey().GetSpecialKey() == wire.KeyEvent_SPACE {
+					preview.Store(true)
+				}
+				return fakeConversionReply(&input)
+			})
+			client := api.NewInputMethodClient(conn)
+			session, err := client.Open(t.Context(), &emptypb.Empty{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.Apply(t.Context(), testKeyRequest(session.Id)); err != nil {
+				t.Fatal(err)
+			}
+			if preview.Load() != tc.enabled {
+				t.Fatalf("preview = %t, want %t", preview.Load(), tc.enabled)
+			}
+		})
+	}
+}
+
 func fakeConversionReply(input *wire.Input) ([]byte, error) {
 	id := input.GetId()
 	if input.GetType() == wire.Input_CREATE_SESSION {
@@ -147,7 +163,7 @@ func BenchmarkConversionPaths(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	conn := conversionTestClient(b, func(context.Context, []byte) ([]byte, error) { return reply, nil })
+	conn := conversionTestClient(b, false, func(context.Context, []byte) ([]byte, error) { return reply, nil })
 	ctx := context.Background()
 	client := api.NewInputMethodClient(conn)
 	input, err := client.Open(ctx, &emptypb.Empty{})

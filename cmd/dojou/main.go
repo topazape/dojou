@@ -33,7 +33,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := proxy.Serve(ctx, socketDir, dictionary.Store(state), profile); err != nil {
+	cfg, err := loadConfig(configPath())
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := proxy.Serve(ctx, socketDir, dictionary.Store(state), profile, cfg.Engines.Mozc.LiveConversion); err != nil {
 		log.Fatal(err)
 	}
 }

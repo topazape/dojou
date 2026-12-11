@@ -238,59 +238,6 @@ func (Decoration) EnumDescriptor() ([]byte, []int) {
 	return file_conversion_proto_rawDescGZIP(), []int{2}
 }
 
-type LiveConversionSetting struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Enabled *bool                  `protobuf:"varint,1,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
-	// Initialize only when dojou has no saved preference.
-	InitializeOnly bool `protobuf:"varint,2,opt,name=initialize_only,json=initializeOnly,proto3" json:"initialize_only,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *LiveConversionSetting) Reset() {
-	*x = LiveConversionSetting{}
-	mi := &file_conversion_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LiveConversionSetting) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LiveConversionSetting) ProtoMessage() {}
-
-func (x *LiveConversionSetting) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LiveConversionSetting.ProtoReflect.Descriptor instead.
-func (*LiveConversionSetting) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *LiveConversionSetting) GetEnabled() bool {
-	if x != nil && x.Enabled != nil {
-		return *x.Enabled
-	}
-	return false
-}
-
-func (x *LiveConversionSetting) GetInitializeOnly() bool {
-	if x != nil {
-		return x.InitializeOnly
-	}
-	return false
-}
-
 type InputContext struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -300,7 +247,7 @@ type InputContext struct {
 
 func (x *InputContext) Reset() {
 	*x = InputContext{}
-	mi := &file_conversion_proto_msgTypes[1]
+	mi := &file_conversion_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -312,7 +259,7 @@ func (x *InputContext) String() string {
 func (*InputContext) ProtoMessage() {}
 
 func (x *InputContext) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[1]
+	mi := &file_conversion_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -325,7 +272,7 @@ func (x *InputContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InputContext.ProtoReflect.Descriptor instead.
 func (*InputContext) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{1}
+	return file_conversion_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *InputContext) GetId() uint64 {
@@ -352,7 +299,7 @@ type ApplyRequest struct {
 
 func (x *ApplyRequest) Reset() {
 	*x = ApplyRequest{}
-	mi := &file_conversion_proto_msgTypes[2]
+	mi := &file_conversion_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -364,7 +311,7 @@ func (x *ApplyRequest) String() string {
 func (*ApplyRequest) ProtoMessage() {}
 
 func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[2]
+	mi := &file_conversion_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -377,7 +324,7 @@ func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyRequest.ProtoReflect.Descriptor instead.
 func (*ApplyRequest) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{2}
+	return file_conversion_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ApplyRequest) GetContextId() uint64 {
@@ -481,7 +428,7 @@ type KeyEvent struct {
 
 func (x *KeyEvent) Reset() {
 	*x = KeyEvent{}
-	mi := &file_conversion_proto_msgTypes[3]
+	mi := &file_conversion_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +440,7 @@ func (x *KeyEvent) String() string {
 func (*KeyEvent) ProtoMessage() {}
 
 func (x *KeyEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[3]
+	mi := &file_conversion_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +453,7 @@ func (x *KeyEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyEvent.ProtoReflect.Descriptor instead.
 func (*KeyEvent) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{3}
+	return file_conversion_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *KeyEvent) GetKey() isKeyEvent_Key {
@@ -583,7 +530,7 @@ type SurroundingText struct {
 
 func (x *SurroundingText) Reset() {
 	*x = SurroundingText{}
-	mi := &file_conversion_proto_msgTypes[4]
+	mi := &file_conversion_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -595,7 +542,7 @@ func (x *SurroundingText) String() string {
 func (*SurroundingText) ProtoMessage() {}
 
 func (x *SurroundingText) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[4]
+	mi := &file_conversion_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -608,7 +555,7 @@ func (x *SurroundingText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SurroundingText.ProtoReflect.Descriptor instead.
 func (*SurroundingText) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{4}
+	return file_conversion_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SurroundingText) GetBefore() string {
@@ -636,7 +583,7 @@ type AcceptCandidate struct {
 
 func (x *AcceptCandidate) Reset() {
 	*x = AcceptCandidate{}
-	mi := &file_conversion_proto_msgTypes[5]
+	mi := &file_conversion_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -648,7 +595,7 @@ func (x *AcceptCandidate) String() string {
 func (*AcceptCandidate) ProtoMessage() {}
 
 func (x *AcceptCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[5]
+	mi := &file_conversion_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -661,7 +608,7 @@ func (x *AcceptCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptCandidate.ProtoReflect.Descriptor instead.
 func (*AcceptCandidate) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{5}
+	return file_conversion_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AcceptCandidate) GetRevision() uint64 {
@@ -691,7 +638,7 @@ type ApplyResponse struct {
 
 func (x *ApplyResponse) Reset() {
 	*x = ApplyResponse{}
-	mi := &file_conversion_proto_msgTypes[6]
+	mi := &file_conversion_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -703,7 +650,7 @@ func (x *ApplyResponse) String() string {
 func (*ApplyResponse) ProtoMessage() {}
 
 func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[6]
+	mi := &file_conversion_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -716,7 +663,7 @@ func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyResponse.ProtoReflect.Descriptor instead.
 func (*ApplyResponse) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{6}
+	return file_conversion_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ApplyResponse) GetConsumed() bool {
@@ -751,7 +698,7 @@ type DisplayState struct {
 
 func (x *DisplayState) Reset() {
 	*x = DisplayState{}
-	mi := &file_conversion_proto_msgTypes[7]
+	mi := &file_conversion_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +710,7 @@ func (x *DisplayState) String() string {
 func (*DisplayState) ProtoMessage() {}
 
 func (x *DisplayState) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[7]
+	mi := &file_conversion_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +723,7 @@ func (x *DisplayState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisplayState.ProtoReflect.Descriptor instead.
 func (*DisplayState) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{7}
+	return file_conversion_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DisplayState) GetPreedit() *Preedit {
@@ -814,7 +761,7 @@ type Preedit struct {
 
 func (x *Preedit) Reset() {
 	*x = Preedit{}
-	mi := &file_conversion_proto_msgTypes[8]
+	mi := &file_conversion_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +773,7 @@ func (x *Preedit) String() string {
 func (*Preedit) ProtoMessage() {}
 
 func (x *Preedit) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[8]
+	mi := &file_conversion_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +786,7 @@ func (x *Preedit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Preedit.ProtoReflect.Descriptor instead.
 func (*Preedit) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{8}
+	return file_conversion_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Preedit) GetText() string {
@@ -889,7 +836,7 @@ type Span struct {
 
 func (x *Span) Reset() {
 	*x = Span{}
-	mi := &file_conversion_proto_msgTypes[9]
+	mi := &file_conversion_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +848,7 @@ func (x *Span) String() string {
 func (*Span) ProtoMessage() {}
 
 func (x *Span) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[9]
+	mi := &file_conversion_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +861,7 @@ func (x *Span) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Span.ProtoReflect.Descriptor instead.
 func (*Span) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{9}
+	return file_conversion_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Span) GetStart() uint32 {
@@ -951,7 +898,7 @@ type CandidatePanel struct {
 
 func (x *CandidatePanel) Reset() {
 	*x = CandidatePanel{}
-	mi := &file_conversion_proto_msgTypes[10]
+	mi := &file_conversion_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +910,7 @@ func (x *CandidatePanel) String() string {
 func (*CandidatePanel) ProtoMessage() {}
 
 func (x *CandidatePanel) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[10]
+	mi := &file_conversion_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +923,7 @@ func (x *CandidatePanel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CandidatePanel.ProtoReflect.Descriptor instead.
 func (*CandidatePanel) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{10}
+	return file_conversion_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CandidatePanel) GetItems() []*Candidate {
@@ -1028,7 +975,7 @@ type Candidate struct {
 
 func (x *Candidate) Reset() {
 	*x = Candidate{}
-	mi := &file_conversion_proto_msgTypes[11]
+	mi := &file_conversion_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +987,7 @@ func (x *Candidate) String() string {
 func (*Candidate) ProtoMessage() {}
 
 func (x *Candidate) ProtoReflect() protoreflect.Message {
-	mi := &file_conversion_proto_msgTypes[11]
+	mi := &file_conversion_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1000,7 @@ func (x *Candidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Candidate.ProtoReflect.Descriptor instead.
 func (*Candidate) Descriptor() ([]byte, []int) {
-	return file_conversion_proto_rawDescGZIP(), []int{11}
+	return file_conversion_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Candidate) GetId() uint32 {
@@ -1102,12 +1049,7 @@ var File_conversion_proto protoreflect.FileDescriptor
 
 const file_conversion_proto_rawDesc = "" +
 	"\n" +
-	"\x10conversion.proto\x12\fdojou.ime.v1\x1a\x1bgoogle/protobuf/empty.proto\"k\n" +
-	"\x15LiveConversionSetting\x12\x1d\n" +
-	"\aenabled\x18\x01 \x01(\bH\x00R\aenabled\x88\x01\x01\x12'\n" +
-	"\x0finitialize_only\x18\x02 \x01(\bR\x0einitializeOnlyB\n" +
-	"\n" +
-	"\b_enabled\"\x1e\n" +
+	"\x10conversion.proto\x12\fdojou.ime.v1\x1a\x1bgoogle/protobuf/empty.proto\"\x1e\n" +
 	"\fInputContext\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\"\xd1\x02\n" +
 	"\fApplyRequest\x12\x1d\n" +
@@ -1224,10 +1166,7 @@ const file_conversion_proto_rawDesc = "" +
 	"\vInputMethod\x12:\n" +
 	"\x04Open\x12\x16.google.protobuf.Empty\x1a\x1a.dojou.ime.v1.InputContext\x12@\n" +
 	"\x05Apply\x12\x1a.dojou.ime.v1.ApplyRequest\x1a\x1b.dojou.ime.v1.ApplyResponse\x12;\n" +
-	"\x05Close\x12\x1a.dojou.ime.v1.InputContext\x1a\x16.google.protobuf.Empty2\xa9\x01\n" +
-	"\x12ConversionSettings\x12B\n" +
-	"\x03Get\x12\x16.google.protobuf.Empty\x1a#.dojou.ime.v1.LiveConversionSetting\x12O\n" +
-	"\x03Set\x12#.dojou.ime.v1.LiveConversionSetting\x1a#.dojou.ime.v1.LiveConversionSettingB%Z#github.com/topazape/dojou/api/imev1b\x06proto3"
+	"\x05Close\x12\x1a.dojou.ime.v1.InputContext\x1a\x16.google.protobuf.EmptyB%Z#github.com/topazape/dojou/api/imev1b\x06proto3"
 
 var (
 	file_conversion_proto_rawDescOnce sync.Once
@@ -1242,52 +1181,47 @@ func file_conversion_proto_rawDescGZIP() []byte {
 }
 
 var file_conversion_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_conversion_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_conversion_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_conversion_proto_goTypes = []any{
-	(NamedKey)(0),                 // 0: dojou.ime.v1.NamedKey
-	(Modifier)(0),                 // 1: dojou.ime.v1.Modifier
-	(Decoration)(0),               // 2: dojou.ime.v1.Decoration
-	(*LiveConversionSetting)(nil), // 3: dojou.ime.v1.LiveConversionSetting
-	(*InputContext)(nil),          // 4: dojou.ime.v1.InputContext
-	(*ApplyRequest)(nil),          // 5: dojou.ime.v1.ApplyRequest
-	(*KeyEvent)(nil),              // 6: dojou.ime.v1.KeyEvent
-	(*SurroundingText)(nil),       // 7: dojou.ime.v1.SurroundingText
-	(*AcceptCandidate)(nil),       // 8: dojou.ime.v1.AcceptCandidate
-	(*ApplyResponse)(nil),         // 9: dojou.ime.v1.ApplyResponse
-	(*DisplayState)(nil),          // 10: dojou.ime.v1.DisplayState
-	(*Preedit)(nil),               // 11: dojou.ime.v1.Preedit
-	(*Span)(nil),                  // 12: dojou.ime.v1.Span
-	(*CandidatePanel)(nil),        // 13: dojou.ime.v1.CandidatePanel
-	(*Candidate)(nil),             // 14: dojou.ime.v1.Candidate
-	(*emptypb.Empty)(nil),         // 15: google.protobuf.Empty
+	(NamedKey)(0),           // 0: dojou.ime.v1.NamedKey
+	(Modifier)(0),           // 1: dojou.ime.v1.Modifier
+	(Decoration)(0),         // 2: dojou.ime.v1.Decoration
+	(*InputContext)(nil),    // 3: dojou.ime.v1.InputContext
+	(*ApplyRequest)(nil),    // 4: dojou.ime.v1.ApplyRequest
+	(*KeyEvent)(nil),        // 5: dojou.ime.v1.KeyEvent
+	(*SurroundingText)(nil), // 6: dojou.ime.v1.SurroundingText
+	(*AcceptCandidate)(nil), // 7: dojou.ime.v1.AcceptCandidate
+	(*ApplyResponse)(nil),   // 8: dojou.ime.v1.ApplyResponse
+	(*DisplayState)(nil),    // 9: dojou.ime.v1.DisplayState
+	(*Preedit)(nil),         // 10: dojou.ime.v1.Preedit
+	(*Span)(nil),            // 11: dojou.ime.v1.Span
+	(*CandidatePanel)(nil),  // 12: dojou.ime.v1.CandidatePanel
+	(*Candidate)(nil),       // 13: dojou.ime.v1.Candidate
+	(*emptypb.Empty)(nil),   // 14: google.protobuf.Empty
 }
 var file_conversion_proto_depIdxs = []int32{
-	7,  // 0: dojou.ime.v1.ApplyRequest.surrounding:type_name -> dojou.ime.v1.SurroundingText
-	6,  // 1: dojou.ime.v1.ApplyRequest.key:type_name -> dojou.ime.v1.KeyEvent
-	15, // 2: dojou.ime.v1.ApplyRequest.commit:type_name -> google.protobuf.Empty
-	15, // 3: dojou.ime.v1.ApplyRequest.reset:type_name -> google.protobuf.Empty
-	8,  // 4: dojou.ime.v1.ApplyRequest.accept_candidate:type_name -> dojou.ime.v1.AcceptCandidate
+	6,  // 0: dojou.ime.v1.ApplyRequest.surrounding:type_name -> dojou.ime.v1.SurroundingText
+	5,  // 1: dojou.ime.v1.ApplyRequest.key:type_name -> dojou.ime.v1.KeyEvent
+	14, // 2: dojou.ime.v1.ApplyRequest.commit:type_name -> google.protobuf.Empty
+	14, // 3: dojou.ime.v1.ApplyRequest.reset:type_name -> google.protobuf.Empty
+	7,  // 4: dojou.ime.v1.ApplyRequest.accept_candidate:type_name -> dojou.ime.v1.AcceptCandidate
 	0,  // 5: dojou.ime.v1.KeyEvent.named_key:type_name -> dojou.ime.v1.NamedKey
 	1,  // 6: dojou.ime.v1.KeyEvent.modifiers:type_name -> dojou.ime.v1.Modifier
-	10, // 7: dojou.ime.v1.ApplyResponse.display:type_name -> dojou.ime.v1.DisplayState
-	11, // 8: dojou.ime.v1.DisplayState.preedit:type_name -> dojou.ime.v1.Preedit
-	13, // 9: dojou.ime.v1.DisplayState.candidates:type_name -> dojou.ime.v1.CandidatePanel
-	12, // 10: dojou.ime.v1.Preedit.decorations:type_name -> dojou.ime.v1.Span
-	12, // 11: dojou.ime.v1.Preedit.clauses:type_name -> dojou.ime.v1.Span
+	9,  // 7: dojou.ime.v1.ApplyResponse.display:type_name -> dojou.ime.v1.DisplayState
+	10, // 8: dojou.ime.v1.DisplayState.preedit:type_name -> dojou.ime.v1.Preedit
+	12, // 9: dojou.ime.v1.DisplayState.candidates:type_name -> dojou.ime.v1.CandidatePanel
+	11, // 10: dojou.ime.v1.Preedit.decorations:type_name -> dojou.ime.v1.Span
+	11, // 11: dojou.ime.v1.Preedit.clauses:type_name -> dojou.ime.v1.Span
 	2,  // 12: dojou.ime.v1.Span.decoration:type_name -> dojou.ime.v1.Decoration
-	14, // 13: dojou.ime.v1.CandidatePanel.items:type_name -> dojou.ime.v1.Candidate
-	15, // 14: dojou.ime.v1.InputMethod.Open:input_type -> google.protobuf.Empty
-	5,  // 15: dojou.ime.v1.InputMethod.Apply:input_type -> dojou.ime.v1.ApplyRequest
-	4,  // 16: dojou.ime.v1.InputMethod.Close:input_type -> dojou.ime.v1.InputContext
-	15, // 17: dojou.ime.v1.ConversionSettings.Get:input_type -> google.protobuf.Empty
-	3,  // 18: dojou.ime.v1.ConversionSettings.Set:input_type -> dojou.ime.v1.LiveConversionSetting
-	4,  // 19: dojou.ime.v1.InputMethod.Open:output_type -> dojou.ime.v1.InputContext
-	9,  // 20: dojou.ime.v1.InputMethod.Apply:output_type -> dojou.ime.v1.ApplyResponse
-	15, // 21: dojou.ime.v1.InputMethod.Close:output_type -> google.protobuf.Empty
-	3,  // 22: dojou.ime.v1.ConversionSettings.Get:output_type -> dojou.ime.v1.LiveConversionSetting
-	3,  // 23: dojou.ime.v1.ConversionSettings.Set:output_type -> dojou.ime.v1.LiveConversionSetting
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
+	13, // 13: dojou.ime.v1.CandidatePanel.items:type_name -> dojou.ime.v1.Candidate
+	14, // 14: dojou.ime.v1.InputMethod.Open:input_type -> google.protobuf.Empty
+	4,  // 15: dojou.ime.v1.InputMethod.Apply:input_type -> dojou.ime.v1.ApplyRequest
+	3,  // 16: dojou.ime.v1.InputMethod.Close:input_type -> dojou.ime.v1.InputContext
+	3,  // 17: dojou.ime.v1.InputMethod.Open:output_type -> dojou.ime.v1.InputContext
+	8,  // 18: dojou.ime.v1.InputMethod.Apply:output_type -> dojou.ime.v1.ApplyResponse
+	14, // 19: dojou.ime.v1.InputMethod.Close:output_type -> google.protobuf.Empty
+	17, // [17:20] is the sub-list for method output_type
+	14, // [14:17] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
 	14, // [14:14] is the sub-list for extension extendee
 	0,  // [0:14] is the sub-list for field type_name
@@ -1298,30 +1232,29 @@ func file_conversion_proto_init() {
 	if File_conversion_proto != nil {
 		return
 	}
-	file_conversion_proto_msgTypes[0].OneofWrappers = []any{}
-	file_conversion_proto_msgTypes[2].OneofWrappers = []any{
+	file_conversion_proto_msgTypes[1].OneofWrappers = []any{
 		(*ApplyRequest_Key)(nil),
 		(*ApplyRequest_Commit)(nil),
 		(*ApplyRequest_Reset_)(nil),
 		(*ApplyRequest_AcceptCandidate)(nil),
 	}
-	file_conversion_proto_msgTypes[3].OneofWrappers = []any{
+	file_conversion_proto_msgTypes[2].OneofWrappers = []any{
 		(*KeyEvent_Character)(nil),
 		(*KeyEvent_NamedKey)(nil),
 	}
-	file_conversion_proto_msgTypes[4].OneofWrappers = []any{}
-	file_conversion_proto_msgTypes[8].OneofWrappers = []any{}
+	file_conversion_proto_msgTypes[3].OneofWrappers = []any{}
+	file_conversion_proto_msgTypes[7].OneofWrappers = []any{}
+	file_conversion_proto_msgTypes[9].OneofWrappers = []any{}
 	file_conversion_proto_msgTypes[10].OneofWrappers = []any{}
-	file_conversion_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversion_proto_rawDesc), len(file_conversion_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   12,
+			NumMessages:   11,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   1,
 		},
 		GoTypes:           file_conversion_proto_goTypes,
 		DependencyIndexes: file_conversion_proto_depIdxs,

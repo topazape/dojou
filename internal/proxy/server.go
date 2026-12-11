@@ -128,24 +128,19 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 	return listener, cleanup, nil
 }
 
-func registerConversion(server *grpc.Server, call func(context.Context, []byte) ([]byte, error), settings *conversion.Settings) {
-	api.RegisterInputMethodServer(server, conversion.NewServer(mozc.ConversionEngine{Call: call}, settings))
-	api.RegisterConversionSettingsServer(server, settings)
+func registerConversion(server *grpc.Server, call func(context.Context, []byte) ([]byte, error), liveConversion bool) {
+	api.RegisterInputMethodServer(server, conversion.NewServer(mozc.ConversionEngine{Call: call}, liveConversion))
 }
 
 // Serve runs the local conversion and management services until ctx is canceled.
-func Serve(ctx context.Context, dir string, store dictionary.Store, profile string) error {
+func Serve(ctx context.Context, dir string, store dictionary.Store, profile string, liveConversion bool) error {
 	listener, cleanup, err := listen(dir)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	settings, err := conversion.LoadSettings(filepath.Join(filepath.Dir(string(store)), "live-conversion"))
-	if err != nil {
-		return fmt.Errorf("load conversion settings: %w", err)
-	}
 	server := newServer(mozc.Call)
-	registerConversion(server, mozc.Call, settings)
+	registerConversion(server, mozc.Call, liveConversion)
 	dictionaryrpc.Register(ctx, server, store, profile, mozc.ValidateDictionary,
 		func(ctx context.Context, entries []dictionary.Entry) error {
 			return mozc.SyncDictionary(ctx, profile, entries, mozc.Call)

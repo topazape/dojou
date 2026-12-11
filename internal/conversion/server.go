@@ -24,16 +24,16 @@ type Session interface {
 
 type Server struct {
 	api.UnimplementedInputMethodServer
-	engine   Engine
-	settings *Settings
-	mu       sync.Mutex
-	id       uint64
-	session  Session
-	revision uint64
+	engine         Engine
+	liveConversion bool
+	mu             sync.Mutex
+	id             uint64
+	session        Session
+	revision       uint64
 }
 
-func NewServer(engine Engine, settings *Settings) *Server {
-	return &Server{engine: engine, settings: settings}
+func NewServer(engine Engine, liveConversion bool) *Server {
+	return &Server{engine: engine, liveConversion: liveConversion}
 }
 
 func (s *Server) Open(ctx context.Context, _ *emptypb.Empty) (*api.InputContext, error) {
@@ -81,7 +81,7 @@ func (s *Server) Apply(ctx context.Context, req *api.ApplyRequest) (*api.ApplyRe
 	if candidate := req.GetAcceptCandidate(); candidate != nil && candidate.Revision != s.revision {
 		return nil, status.Error(codes.FailedPrecondition, "stale candidate revision")
 	}
-	response, err := s.session.Apply(ctx, req, s.settings.enabled())
+	response, err := s.session.Apply(ctx, req, s.liveConversion)
 	if err != nil {
 		switch status.Code(err) {
 		case codes.InvalidArgument, codes.FailedPrecondition:

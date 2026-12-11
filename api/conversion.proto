@@ -12,18 +12,6 @@ service InputMethod {
   rpc Close(InputContext) returns (google.protobuf.Empty);
 }
 
-// Conversion preferences are managed separately from input operations.
-service ConversionSettings {
-  rpc Get(google.protobuf.Empty) returns (LiveConversionSetting);
-  rpc Set(LiveConversionSetting) returns (LiveConversionSetting);
-}
-
-message LiveConversionSetting {
-  optional bool enabled = 1;
-  // Initialize only when dojou has no saved preference.
-  bool initialize_only = 2;
-}
-
 message InputContext {
   uint64 id = 1;
 }
