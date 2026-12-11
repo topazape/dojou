@@ -29,6 +29,9 @@ type proxy struct {
 
 func newServer(call func(context.Context, []byte) ([]byte, error)) *grpc.Server {
 	server := grpc.NewServer(
+		// BDP probes can exceed the Swift client's HTTP/2 control frame rate limit
+		// during continuous input. Keep the default window size and disable probing.
+		grpc.StaticConnWindowSize(65535),
 		grpc.MaxRecvMsgSize(maxPayload+16),
 		grpc.MaxSendMsgSize(maxPayload+16),
 	)
