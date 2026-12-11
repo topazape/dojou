@@ -11,17 +11,14 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/topazape/dojou/internal/dictionary"
 	"github.com/topazape/dojou/internal/proxy"
 )
 
 func main() {
 	socketDir := fmt.Sprintf("/tmp/dojou-%d", os.Geteuid())
 	if len(os.Args) >= 2 && os.Args[1] == "dict" {
-		state, profile, err := dictionaryPaths()
-		if err == nil {
-			err = runDictionary(os.Args[2:], state, profile, filepath.Join(socketDir, "mozc.sock"))
-		}
-		if err != nil {
+		if err := runDictionary(os.Args[2:], filepath.Join(socketDir, "mozc.sock")); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -32,7 +29,11 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := proxy.Serve(ctx, socketDir); err != nil {
+	state, profile, err := dictionaryPaths()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := proxy.Serve(ctx, socketDir, dictionary.Store(state), profile); err != nil {
 		log.Fatal(err)
 	}
 }

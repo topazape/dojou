@@ -6,19 +6,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/adrg/xdg"
-	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/topazape/dojou/api/dictionaryv1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/types/known/wrapperspb"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-func runDictionary(args []string, state, profile, socket string) error {
+func runDictionary(args []string, socket string) error {
 	const usage = "usage: dojou dict add <name> <file.tsv> | add <name> --git <URL> --ref <ref> --path <TSV> | list | update <name> | remove <name> | sync"
 	if len(args) == 0 {
 		return errors.New(usage)
@@ -29,91 +29,92 @@ func runDictionary(args []string, state, profile, socket string) error {
 		return errors.New(usage)
 	}
 
-	store := dictionary.Store(state)
-	unlock, err := store.Lock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	switch args[0] {
-	case "add":
-		if gitAdd {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			return store.AddGit(ctx, args[1], dictionary.GitSource{URL: args[3], Ref: args[5], Path: args[7]})
-		}
-		return store.Add(args[1], args[2])
-	case "update":
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		return store.UpdateGit(ctx, args[1])
-	case "remove":
-		return store.Remove(args[1])
-	case "list":
-		packages, err := store.Packages()
-		if err != nil {
-			return err
-		}
-		for _, pkg := range packages {
-			if pkg.Source == nil {
-				fmt.Println(pkg.Name)
-				continue
-			}
-			applied := pkg.Applied
-			if applied == "" {
-				applied = "-"
-			}
-			fmt.Printf("%s\tgit=%s\tref=%s\tpath=%s\tfetched=%s\tapplied=%s\n",
-				pkg.Name, pkg.Source.URL, pkg.Source.Ref, pkg.Source.Path, pkg.Revision, applied)
-		}
-		return nil
-	case "sync":
-		return store.Sync(func(entries []dictionary.Entry) error {
-			return dictionary.SyncMozc(profile, entries, func() error { return reloadMozc(socket) })
-		})
-	}
-	return nil
-}
-
-func reloadMozc(socket string) error {
 	conn, err := grpc.NewClient("unix://"+socket, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	client := dictionaryv1.NewDictionaryClient(conn)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-
-	// commands.Input.type = RELOAD_AND_WAIT (15).
-	request := wrapperspb.Bytes(protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 15))
-	response := new(wrapperspb.BytesValue)
-	if err := conn.Invoke(ctx, "/dojou.mozc.v1.Mozc/Call", request, response); err != nil {
-		return fmt.Errorf("reload Mozc dictionary: %w", err)
-	}
-	data := response.Value
-	hasID := false
-	for len(data) != 0 {
-		tag, kind, n := protowire.ConsumeField(data)
-		if n < 0 {
-			return fmt.Errorf("decode Mozc reload response: %w", protowire.ParseError(n))
+	switch args[0] {
+	case "add":
+		if gitAdd {
+			_, err := client.AddGit(ctx, &dictionaryv1.AddGitRequest{
+				Name:   args[1],
+				Source: &dictionaryv1.GitSource{Url: args[3], Ref: args[5], Path: args[7]},
+			})
+			return err
 		}
-		if kind == protowire.VarintType {
-			switch tag {
-			case 1: // commands.Output.id is set even for sessionless responses.
-				hasID = true
-			case 11: // commands.Output.error_code
-				_, _, header := protowire.ConsumeTag(data[:n])
-				if code, _ := protowire.ConsumeVarint(data[header:n]); code != 0 {
-					return fmt.Errorf("Mozc rejected dictionary reload (code %d)", code)
-				}
+		return uploadDictionary(ctx, client, args[1], args[2])
+	case "update":
+		_, err := client.Update(ctx, &dictionaryv1.PackageName{Name: args[1]})
+		return err
+	case "remove":
+		_, err := client.Remove(ctx, &dictionaryv1.PackageName{Name: args[1]})
+		return err
+	case "list":
+		result, err := client.List(ctx, &emptypb.Empty{})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "Dictionary directory: %s\n", result.GetDirectory())
+		for _, pkg := range result.GetPackages() {
+			source := pkg.GetSource()
+			if source == nil {
+				fmt.Println(pkg.GetName())
+				continue
 			}
+			applied := pkg.GetAppliedRevision()
+			if applied == "" {
+				applied = "-"
+			}
+			fmt.Printf("%s\tgit=%s\tref=%s\tpath=%s\tfetched=%s\tapplied=%s\n",
+				pkg.GetName(), source.GetUrl(), source.GetRef(), source.GetPath(), pkg.GetFetchedRevision(), applied)
 		}
-		data = data[n:]
-	}
-	if !hasID {
-		return errors.New("invalid Mozc reload response: missing session ID")
+	case "sync":
+		_, err := client.Sync(ctx, &emptypb.Empty{})
+		return err
 	}
 	return nil
+}
+
+func uploadDictionary(ctx context.Context, client dictionaryv1.DictionaryClient, name, path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("expected a regular TSV file")
+	}
+	stream, err := client.AddLocal(ctx)
+	if err != nil {
+		return err
+	}
+	err = stream.Send(&dictionaryv1.AddLocalRequest{Part: &dictionaryv1.AddLocalRequest_Name{Name: name}})
+	buf := make([]byte, 64<<10)
+	for err == nil {
+		n, readErr := file.Read(buf)
+		if n != 0 {
+			err = stream.Send(&dictionaryv1.AddLocalRequest{Part: &dictionaryv1.AddLocalRequest_Tsv{Tsv: buf[:n]}})
+		}
+		if readErr != nil {
+			if !errors.Is(readErr, io.EOF) {
+				return readErr
+			}
+			break
+		}
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	_, err = stream.CloseAndRecv()
+	return err
 }
 
 func dictionaryPaths() (state, profile string, err error) {

@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package dojou.dictionary.v1;
+option go_package = "github.com/topazape/dojou/api/dictionaryv1";
+
+import "google/protobuf/empty.proto";
+
+service Dictionary {
+  // Send the name in the first message and TSV bytes in the subsequent messages.
+  rpc AddLocal(stream AddLocalRequest) returns (google.protobuf.Empty);
+  rpc AddGit(AddGitRequest) returns (google.protobuf.Empty);
+  rpc List(google.protobuf.Empty) returns (ListResponse);
+  rpc Update(PackageName) returns (google.protobuf.Empty);
+  rpc Remove(PackageName) returns (google.protobuf.Empty);
+  rpc Sync(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+message AddLocalRequest {
+  oneof part {
+    string name = 1;
+    bytes tsv = 2;
+  }
+}
+
+message GitSource {
+  string url = 1;
+  string ref = 2;
+  string path = 3;
+}
+
+message AddGitRequest {
+  string name = 1;
+  GitSource source = 2;
+}
+
+message PackageName {
+  string name = 1;
+}
+
+message Package {
+  string name = 1;
+  GitSource source = 2;
+  string fetched_revision = 3;
+  string applied_revision = 4;
+}
+
+message ListResponse {
+  string directory = 1;
+  repeated Package packages = 2;
+}
