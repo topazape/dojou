@@ -4,12 +4,12 @@ dojou は macOS 上で動く日本語入力用の変換サービスです。Unix
 
 ## 動作環境
 
-Apple Silicon Mac が必要です。dojou 単体をインストールできます。既定の Mozc エンジンで変換する場合は、[mozc-server-macos の手順](https://github.com/topazape/mozc-server-macos) に従って、Mozc の LaunchAgent を登録してください。Mozc と dojou は同じログインユーザーで起動します。
+Apple Silicon Mac が必要です。dojou 単体をインストールできます。既定の Mozc エンジンで変換する場合は、[mozc-server-macos の手順](https://github.com/dojou-dev/mozc-server-macos) に従って、Mozc の LaunchAgent を登録してください。Mozc と dojou は同じログインユーザーで起動します。
 
 ## Homebrew でインストールして起動する
 
 ```sh
-brew install --HEAD topazape/tap/dojou
+brew install --HEAD dojou-dev/tap/dojou
 brew services start dojou
 ```
 
