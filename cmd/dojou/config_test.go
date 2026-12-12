@@ -35,7 +35,7 @@ func TestConfigPath(t *testing.T) {
 
 func TestConfigFirstStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "dojou", "config.toml")
-	cfg, err := loadConfig(path)
+	cfg, err := readConfig(path, true)
 	if err != nil || cfg.Engine != "mozc" || cfg.Engines.Mozc.LiveConversion {
 		t.Fatalf("first start: %+v, %v", cfg, err)
 	}
@@ -62,7 +62,7 @@ func TestExistingConfig(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.content), 0600); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := loadConfig(path)
+			cfg, err := readConfig(path, true)
 			if tc.wantError == "" {
 				if err != nil || cfg.Engine != "mozc" || cfg.Engines.Mozc.LiveConversion != tc.live {
 					t.Fatalf("config = %+v, %v", cfg, err)
@@ -79,7 +79,7 @@ func TestExistingConfig(t *testing.T) {
 }
 
 func TestConfiguredServices(t *testing.T) {
-	cfg, err := loadConfig(filepath.Join(t.TempDir(), "config.toml"))
+	cfg, err := readConfig(filepath.Join(t.TempDir(), "config.toml"), true)
 	if err != nil {
 		t.Fatal(err)
 	}

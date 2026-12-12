@@ -6,6 +6,8 @@ import "google/protobuf/empty.proto";
 
 // Read-only. Never opens or replaces a conversion context.
 service Engine {
+  // Return the last observed state without contacting the engine.
+  rpc Snapshot(google.protobuf.Empty) returns (Runtime);
   rpc Current(google.protobuf.Empty) returns (Runtime);
 }
 
@@ -19,4 +21,5 @@ message Runtime {
   optional bool live_conversion = 7;
   // Absent when a probe could not run, e.g. during a conversion.
   optional bool ready = 8;
+  bool cached = 9;
 }

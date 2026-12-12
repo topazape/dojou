@@ -20,7 +20,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Engine_Current_FullMethodName = "/dojou.engine.v1.Engine/Current"
+	Engine_Snapshot_FullMethodName = "/dojou.engine.v1.Engine/Snapshot"
+	Engine_Current_FullMethodName  = "/dojou.engine.v1.Engine/Current"
 )
 
 // EngineClient is the client API for Engine service.
@@ -29,6 +30,8 @@ const (
 //
 // Read-only. Never opens or replaces a conversion context.
 type EngineClient interface {
+	// Return the last observed state without contacting the engine.
+	Snapshot(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Runtime, error)
 	Current(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Runtime, error)
 }
 
@@ -38,6 +41,16 @@ type engineClient struct {
 
 func NewEngineClient(cc grpc.ClientConnInterface) EngineClient {
 	return &engineClient{cc}
+}
+
+func (c *engineClient) Snapshot(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Runtime, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Runtime)
+	err := c.cc.Invoke(ctx, Engine_Snapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *engineClient) Current(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*Runtime, error) {
@@ -56,6 +69,8 @@ func (c *engineClient) Current(ctx context.Context, in *emptypb.Empty, opts ...g
 //
 // Read-only. Never opens or replaces a conversion context.
 type EngineServer interface {
+	// Return the last observed state without contacting the engine.
+	Snapshot(context.Context, *emptypb.Empty) (*Runtime, error)
 	Current(context.Context, *emptypb.Empty) (*Runtime, error)
 	mustEmbedUnimplementedEngineServer()
 }
@@ -67,6 +82,9 @@ type EngineServer interface {
 // pointer dereference when methods are called.
 type UnimplementedEngineServer struct{}
 
+func (UnimplementedEngineServer) Snapshot(context.Context, *emptypb.Empty) (*Runtime, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
+}
 func (UnimplementedEngineServer) Current(context.Context, *emptypb.Empty) (*Runtime, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Current not implemented")
 }
@@ -89,6 +107,24 @@ func RegisterEngineServer(s grpc.ServiceRegistrar, srv EngineServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Engine_ServiceDesc, srv)
+}
+
+func _Engine_Snapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EngineServer).Snapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Engine_Snapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EngineServer).Snapshot(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Engine_Current_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -116,6 +152,10 @@ var Engine_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "dojou.engine.v1.Engine",
 	HandlerType: (*EngineServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Snapshot",
+			Handler:    _Engine_Snapshot_Handler,
+		},
 		{
 			MethodName: "Current",
 			Handler:    _Engine_Current_Handler,

@@ -15,16 +15,6 @@ import (
 	"github.com/dojou-dev/dojou/internal/fileio"
 )
 
-func readSelection(path string) (config, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		data = []byte(defaultConfig)
-	} else if err != nil {
-		return config{}, err
-	}
-	return parseConfig(path, data)
-}
-
 // Match a single string assignment, retaining indentation, comments and line endings.
 // Validate the entire edited document with the same decoder used by serve.
 var engineAssignment = regexp.MustCompile(`(?mi)^[ \t]*(?:engine|"engine"|'engine')[ \t]*=[ \t]*("""(?s:.*?)"""|'''(?s:.*?)'''|"[^"\r\n]*"|'[^'\r\n]*')[ \t]*(?:#[^\n]*)?\r?$`)

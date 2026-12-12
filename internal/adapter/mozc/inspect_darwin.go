@@ -29,11 +29,6 @@ func responding(ctx context.Context) bool {
 	return err == nil
 }
 
-func (cfg Config) Current(ctx context.Context) *api.Runtime {
-	ready := responding(ctx)
-	return &api.Runtime{Name: "mozc", Ready: &ready, LiveConversion: &cfg.LiveConversion}
-}
-
 func Inspect(ctx context.Context, detail bool, active *api.Runtime, cfg Config) engine.Report {
 	r := engine.Report{Name: "mozc", Executable: Executable(), Version: engine.Version(filepath.Join(prefix, "build-info.txt"), "mozc_version")}
 	live := cfg.LiveConversion

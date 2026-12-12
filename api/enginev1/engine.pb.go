@@ -33,6 +33,7 @@ type Runtime struct {
 	LiveConversion *bool                  `protobuf:"varint,7,opt,name=live_conversion,json=liveConversion,proto3,oneof" json:"live_conversion,omitempty"`
 	// Absent when a probe could not run, e.g. during a conversion.
 	Ready         *bool `protobuf:"varint,8,opt,name=ready,proto3,oneof" json:"ready,omitempty"`
+	Cached        bool  `protobuf:"varint,9,opt,name=cached,proto3" json:"cached,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -123,11 +124,18 @@ func (x *Runtime) GetReady() bool {
 	return false
 }
 
+func (x *Runtime) GetCached() bool {
+	if x != nil {
+		return x.Cached
+	}
+	return false
+}
+
 var File_engine_proto protoreflect.FileDescriptor
 
 const file_engine_proto_rawDesc = "" +
 	"\n" +
-	"\fengine.proto\x12\x0fdojou.engine.v1\x1a\x1bgoogle/protobuf/empty.proto\"\x87\x02\n" +
+	"\fengine.proto\x12\x0fdojou.engine.v1\x1a\x1bgoogle/protobuf/empty.proto\"\x9f\x02\n" +
 	"\aRuntime\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vconfig_path\x18\x02 \x01(\tR\n" +
@@ -139,10 +147,12 @@ const file_engine_proto_rawDesc = "" +
 	"\x03pid\x18\x05 \x01(\rR\x03pid\x12\x14\n" +
 	"\x05model\x18\x06 \x01(\tR\x05model\x12,\n" +
 	"\x0flive_conversion\x18\a \x01(\bH\x00R\x0eliveConversion\x88\x01\x01\x12\x19\n" +
-	"\x05ready\x18\b \x01(\bH\x01R\x05ready\x88\x01\x01B\x12\n" +
+	"\x05ready\x18\b \x01(\bH\x01R\x05ready\x88\x01\x01\x12\x16\n" +
+	"\x06cached\x18\t \x01(\bR\x06cachedB\x12\n" +
 	"\x10_live_conversionB\b\n" +
-	"\x06_ready2E\n" +
-	"\x06Engine\x12;\n" +
+	"\x06_ready2\x83\x01\n" +
+	"\x06Engine\x12<\n" +
+	"\bSnapshot\x12\x16.google.protobuf.Empty\x1a\x18.dojou.engine.v1.Runtime\x12;\n" +
 	"\aCurrent\x12\x16.google.protobuf.Empty\x1a\x18.dojou.engine.v1.RuntimeB)Z'github.com/dojou-dev/dojou/api/enginev1b\x06proto3"
 
 var (
@@ -163,10 +173,12 @@ var file_engine_proto_goTypes = []any{
 	(*emptypb.Empty)(nil), // 1: google.protobuf.Empty
 }
 var file_engine_proto_depIdxs = []int32{
-	1, // 0: dojou.engine.v1.Engine.Current:input_type -> google.protobuf.Empty
-	0, // 1: dojou.engine.v1.Engine.Current:output_type -> dojou.engine.v1.Runtime
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 0: dojou.engine.v1.Engine.Snapshot:input_type -> google.protobuf.Empty
+	1, // 1: dojou.engine.v1.Engine.Current:input_type -> google.protobuf.Empty
+	0, // 2: dojou.engine.v1.Engine.Snapshot:output_type -> dojou.engine.v1.Runtime
+	0, // 3: dojou.engine.v1.Engine.Current:output_type -> dojou.engine.v1.Runtime
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
