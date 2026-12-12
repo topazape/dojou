@@ -1,0 +1,42 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Build and verify the release archive
+        run: |
+          tag=$GITHUB_REF_NAME
+          [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          archive="dojou_${tag#v}_darwin_arm64.tar.gz"
+          CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$tag" -o dojou ./cmd/dojou
+          test "$(lipo -archs dojou)" = arm64
+          codesign --verify --strict dojou
+          test "$(./dojou version)" = "dojou $tag"
+          tar -czf "$archive" dojou LICENSE LICENSE-Mozc
+          shasum -a 256 "$archive" > SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            dojou_*_darwin_arm64.tar.gz SHA256SUMS
