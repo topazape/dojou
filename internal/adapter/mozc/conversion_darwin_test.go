@@ -23,12 +23,12 @@ func TestConversionMozc(t *testing.T) {
 	}
 	defer session.Close(ctx)
 	for _, key := range "kanji" {
-		if _, err := session.Apply(ctx, applyKey(characterKey(string(key))), false); err != nil {
+		if _, err := session.Apply(ctx, applyKey(characterKey(string(key)))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	space := applyKey(namedKey(api.NamedKey_KEY_SPACE))
-	first, err := session.Apply(ctx, space, false)
+	first, err := session.Apply(ctx, space)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestConversionMozc(t *testing.T) {
 		t.Fatalf("first Space did not start conversion: %v", first)
 	}
 
-	second, err := session.Apply(ctx, space, false)
+	second, err := session.Apply(ctx, space)
 	if err != nil {
 		t.Fatal(err)
 	}

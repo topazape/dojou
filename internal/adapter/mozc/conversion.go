@@ -14,7 +14,8 @@ import (
 )
 
 type ConversionEngine struct {
-	Call func(context.Context, []byte) ([]byte, error)
+	LiveConversion bool
+	Call           func(context.Context, []byte) ([]byte, error)
 }
 
 func (e ConversionEngine) Open(ctx context.Context) (conversion.Session, error) {
@@ -34,7 +35,6 @@ type conversionSession struct {
 	engine        ConversionEngine
 	id            uint64
 	last          *wire.Output
-	live          bool
 	preview       bool
 	subIndex      int
 	repeatedFocus int
@@ -42,17 +42,21 @@ type conversionSession struct {
 }
 
 func (s *conversionSession) roundTrip(ctx context.Context, input *wire.Input) (*wire.Output, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, status.FromContextError(err).Err()
-	}
 	if s.id != 0 {
 		input.Id = proto.Uint64(s.id)
+	}
+	return exchange(ctx, s.engine.Call, input)
+}
+
+func exchange(ctx context.Context, call func(context.Context, []byte) ([]byte, error), input *wire.Input) (*wire.Output, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
 	}
 	data, err := proto.Marshal(input)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "encode Mozc input: %v", err)
 	}
-	data, err = s.engine.Call(ctx, data)
+	data, err = call(ctx, data)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +64,7 @@ func (s *conversionSession) roundTrip(ctx context.Context, input *wire.Input) (*
 	if err := proto.Unmarshal(data, out); err != nil {
 		return nil, status.Errorf(codes.Internal, "decode Mozc output: %v", err)
 	}
-	if out.Id == nil || out.GetErrorCode() != wire.Output_SESSION_SUCCESS || (s.id != 0 && s.id != out.GetId()) {
+	if out.Id == nil || out.GetErrorCode() != wire.Output_SESSION_SUCCESS || (input.Id != nil && input.GetId() != out.GetId()) {
 		return nil, status.Error(codes.Unavailable, "Mozc session failed")
 	}
 	return out, nil
@@ -77,15 +81,12 @@ func (s *conversionSession) command(ctx context.Context, kind wire.SessionComman
 	})
 }
 
-func (s *conversionSession) Apply(ctx context.Context, req *api.ApplyRequest, live bool) (*api.ApplyResponse, error) {
+func (s *conversionSession) Apply(ctx context.Context, req *api.ApplyRequest) (*api.ApplyResponse, error) {
 	if _, accept := req.Input.(*api.ApplyRequest_AcceptCandidate); !accept {
 		s.updateSurrounding(req.Surrounding)
 	}
 	switch input := req.Input.(type) {
 	case *api.ApplyRequest_Key:
-		if len(s.last.GetPreedit().GetSegment()) == 0 {
-			s.live = live
-		}
 		return s.handleKey(ctx, input.Key)
 	case *api.ApplyRequest_AcceptCandidate:
 		response, err := s.accept(ctx, input.AcceptCandidate.GetId())
@@ -215,7 +216,7 @@ func (s *conversionSession) handleKey(ctx context.Context, input *api.KeyEvent) 
 	if err != nil {
 		return nil, err
 	}
-	if s.live && (wasPreview || preedit == nil || preedit.HighlightedPosition == nil) &&
+	if s.engine.LiveConversion && (wasPreview || preedit == nil || preedit.HighlightedPosition == nil) &&
 		(key.KeyCode != nil || special == wire.KeyEvent_BACKSPACE) && canPreview(out) {
 		out, err = send(&wire.KeyEvent{SpecialKey: wire.KeyEvent_SPACE.Enum()})
 		if err != nil {

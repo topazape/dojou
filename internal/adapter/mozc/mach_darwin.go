@@ -105,6 +105,9 @@ func Call(ctx context.Context, input []byte) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}
+	if len(input) > MaxPayload {
+		return nil, status.Error(codes.ResourceExhausted, "Mozc request exceeds size limit")
+	}
 	api, err := loadMach()
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not load Mach IPC")

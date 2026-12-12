@@ -117,22 +117,21 @@ func uploadDictionary(ctx context.Context, client dictionaryv1.DictionaryClient,
 	return err
 }
 
-func dictionaryPaths() (state, profile string, err error) {
+func dictionaryPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	support := filepath.Join(home, "Library", "Application Support")
-	profile = filepath.Join(support, "Mozc")
 	if override := os.Getenv("DOJOU_DICTIONARY_DIR"); override != "" {
 		if !filepath.IsAbs(override) {
-			return "", "", errors.New("DOJOU_DICTIONARY_DIR must be an absolute path")
+			return "", errors.New("DOJOU_DICTIONARY_DIR must be an absolute path")
 		}
-		return override, profile, nil
+		return override, nil
 	}
 	dataHome := xdg.DataHome
 	if !filepath.IsAbs(dataHome) {
 		dataHome = support
 	}
-	return filepath.Join(dataHome, "dojou", "dictionaries"), profile, nil
+	return filepath.Join(dataHome, "dojou", "dictionaries"), nil
 }

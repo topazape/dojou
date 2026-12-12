@@ -10,71 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
-	"time"
 
-	api "github.com/topazape/dojou/api/imev1"
-	"github.com/topazape/dojou/internal/adapter/mozc"
-	"github.com/topazape/dojou/internal/conversion"
-	"github.com/topazape/dojou/internal/dictionary"
-	"github.com/topazape/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const (
-	callMethod = "/dojou.mozc.v1.Mozc/Call"
-)
-
-type proxy struct {
-	call func(context.Context, []byte) ([]byte, error)
-}
-
-func newServer(call func(context.Context, []byte) ([]byte, error)) *grpc.Server {
-	server := grpc.NewServer(
-		// BDP probes can exceed the Swift client's HTTP/2 control frame rate limit
-		// during continuous input. Keep the default window size and disable probing.
-		grpc.StaticConnWindowSize(65535),
-		grpc.MaxRecvMsgSize(mozc.MaxPayload+16),
-		grpc.MaxSendMsgSize(mozc.MaxPayload+16),
-	)
-	// BytesValue already has generated Go bindings. Register the single RPC directly.
-	server.RegisterService(&grpc.ServiceDesc{
-		ServiceName: "dojou.mozc.v1.Mozc",
-		HandlerType: (*interface{})(nil),
-		Metadata:    "api/mozc.proto",
-		Methods:     []grpc.MethodDesc{{MethodName: "Call", Handler: handleCall}},
-	}, proxy{call: call})
-	return server
-}
-
-func handleCall(service any, ctx context.Context, decode func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	request := new(wrapperspb.BytesValue)
-	if err := decode(request); err != nil {
-		return nil, status.Error(codes.InvalidArgument, "invalid request envelope")
-	}
-	call := func(ctx context.Context, message any) (any, error) {
-		input := message.(*wrapperspb.BytesValue).Value
-		if len(input) == 0 {
-			return nil, status.Error(codes.InvalidArgument, "empty Mozc input")
-		}
-		if len(input) > mozc.MaxPayload {
-			return nil, status.Error(codes.ResourceExhausted, "Mozc input exceeds size limit")
-		}
-		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		output, err := service.(proxy).call(ctx, input)
-		if err != nil {
-			return nil, err
-		}
-		return wrapperspb.Bytes(output), nil
-	}
-	if interceptor == nil {
-		return call(ctx, request)
-	}
-	return interceptor(ctx, request, &grpc.UnaryServerInfo{Server: service, FullMethod: callMethod}, call)
-}
+const SocketName = "dojou.sock"
 
 func listen(dir string) (*net.UnixListener, func(), error) {
 	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
@@ -98,7 +38,7 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 		release()
 		return nil, nil, fmt.Errorf("lock socket directory: %w", err)
 	}
-	path := filepath.Join(dir, "mozc.sock")
+	path := filepath.Join(dir, SocketName)
 	info, err = os.Lstat(path)
 	switch {
 	case err == nil && info.Mode()&os.ModeSocket != 0:
@@ -128,23 +68,19 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 	return listener, cleanup, nil
 }
 
-func registerConversion(server *grpc.Server, call func(context.Context, []byte) ([]byte, error), liveConversion bool) {
-	api.RegisterInputMethodServer(server, conversion.NewServer(mozc.ConversionEngine{Call: call}, liveConversion))
-}
-
-// Serve runs the local conversion and management services until ctx is canceled.
-func Serve(ctx context.Context, dir string, store dictionary.Store, profile string, liveConversion bool) error {
+// Serve runs the registered services on the per-user socket until ctx is canceled.
+func Serve(ctx context.Context, dir string, register func(grpc.ServiceRegistrar) error) error {
+	// Disable BDP probes to stay within the Swift HTTP/2 control-frame rate limit.
+	server := grpc.NewServer(grpc.StaticConnWindowSize(65535),
+		grpc.MaxRecvMsgSize((16<<20)+16), grpc.MaxSendMsgSize((16<<20)+16))
+	if err := register(server); err != nil {
+		return err
+	}
 	listener, cleanup, err := listen(dir)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	server := newServer(mozc.Call)
-	registerConversion(server, mozc.Call, liveConversion)
-	dictionaryrpc.Register(ctx, server, store, profile, mozc.ValidateDictionary,
-		func(ctx context.Context, entries []dictionary.Entry) error {
-			return mozc.SyncDictionary(ctx, profile, entries, mozc.Call)
-		})
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {

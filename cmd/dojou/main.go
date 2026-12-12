@@ -13,12 +13,13 @@ import (
 
 	"github.com/topazape/dojou/internal/dictionary"
 	"github.com/topazape/dojou/internal/proxy"
+	"google.golang.org/grpc"
 )
 
 func main() {
 	socketDir := fmt.Sprintf("/tmp/dojou-%d", os.Geteuid())
 	if len(os.Args) >= 2 && os.Args[1] == "dict" {
-		if err := runDictionary(os.Args[2:], filepath.Join(socketDir, "mozc.sock")); err != nil {
+		if err := runDictionary(os.Args[2:], filepath.Join(socketDir, proxy.SocketName)); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -29,7 +30,7 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	state, profile, err := dictionaryPaths()
+	state, err := dictionaryPath()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -37,7 +38,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := proxy.Serve(ctx, socketDir, dictionary.Store(state), profile, cfg.Engines.Mozc.LiveConversion); err != nil {
+	err = proxy.Serve(ctx, socketDir, func(server grpc.ServiceRegistrar) error {
+		return cfg.register(ctx, server, dictionary.Store(state))
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 }

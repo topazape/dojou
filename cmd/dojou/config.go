@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,14 +11,15 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/adrg/xdg"
+	"github.com/topazape/dojou/internal/adapter/mozc"
+	"github.com/topazape/dojou/internal/dictionary"
+	"google.golang.org/grpc"
 )
 
 type config struct {
 	Engine  string `toml:"engine"`
 	Engines struct {
-		Mozc struct {
-			LiveConversion bool `toml:"live_conversion"`
-		} `toml:"mozc"`
+		Mozc mozc.Config `toml:"mozc"`
 	} `toml:"engines"`
 }
 
@@ -53,9 +55,6 @@ func loadConfig(path string) (config, error) {
 	if err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
-	if cfg.Engine != "mozc" {
-		return cfg, fmt.Errorf("%s: unsupported engine %q", path, cfg.Engine)
-	}
 	if keys := meta.Undecoded(); len(keys) != 0 {
 		return cfg, fmt.Errorf("%s: unknown setting %q", path, keys[0])
 	}
@@ -81,4 +80,13 @@ func createDefaultConfig(path string) error {
 	}
 	// Publish the complete file without replacing one created concurrently.
 	return os.Link(file.Name(), path)
+}
+
+func (cfg config) register(ctx context.Context, server grpc.ServiceRegistrar, store dictionary.Store) error {
+	switch cfg.Engine {
+	case "mozc":
+		return cfg.Engines.Mozc.Register(ctx, server, store)
+	default:
+		return fmt.Errorf("unsupported engine %q", cfg.Engine)
+	}
 }

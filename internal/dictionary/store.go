@@ -190,7 +190,7 @@ func (s Store) Sync(profile string, apply func([]Entry) error) error {
 		return err
 	}
 	receipt := receiptPath(profile)
-	// Invalidate the old receipt before touching Mozc so an interrupted sync
+	// Invalidate the old receipt before updating the engine so an interrupted sync
 	// cannot report an outdated revision as still applied.
 	if err := os.Remove(receipt); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
