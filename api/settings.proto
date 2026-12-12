@@ -1,6 +1,6 @@
 syntax = "proto3";
 package dojou.settings.v1;
-option go_package = "github.com/topazape/dojou/api/settingsv1";
+option go_package = "github.com/dojou-dev/dojou/api/settingsv1";
 
 import "google/protobuf/empty.proto";
 

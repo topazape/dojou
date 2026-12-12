@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/adrg/xdg"
-	"github.com/topazape/dojou/api/dictionaryv1"
+	"github.com/dojou-dev/dojou/api/dictionaryv1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/emptypb"

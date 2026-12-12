@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/topazape/dojou/api/dictionaryv1"
-	"github.com/topazape/dojou/internal/dictionary"
-	"github.com/topazape/dojou/internal/dictionaryrpc"
+	"github.com/dojou-dev/dojou/api/dictionaryv1"
+	"github.com/dojou-dev/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"

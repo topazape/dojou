@@ -1,6 +1,6 @@
 syntax = "proto3";
 package dojou.ime.v1;
-option go_package = "github.com/topazape/dojou/api/imev1";
+option go_package = "github.com/dojou-dev/dojou/api/imev1";
 
 import "google/protobuf/empty.proto";
 

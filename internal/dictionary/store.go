@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/topazape/dojou/internal/fileio"
+	"github.com/dojou-dev/dojou/internal/fileio"
 )
 
 // MaxTSVBytes is the maximum size of a source dictionary.

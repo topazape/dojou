@@ -1,4 +1,4 @@
-module github.com/topazape/dojou
+module github.com/dojou-dev/dojou
 
 go 1.27.5
 
