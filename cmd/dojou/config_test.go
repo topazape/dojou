@@ -85,20 +85,20 @@ func TestConfiguredServices(t *testing.T) {
 	}
 	server := grpc.NewServer()
 	defer server.Stop()
-	if err := cfg.register(t.Context(), server, ""); err != nil {
+	if _, err := cfg.register(t.Context(), server, ""); err != nil {
 		t.Fatal(err)
 	}
 	services := server.GetServiceInfo()
-	for _, name := range []string{"dojou.ime.v1.InputMethod", "dojou.dictionary.v1.Dictionary", "dojou.settings.v1.EngineSettings"} {
+	for _, name := range []string{"dojou.engine.v1.Engine", "dojou.ime.v1.InputMethod", "dojou.dictionary.v1.Dictionary", "dojou.settings.v1.EngineSettings"} {
 		if _, ok := services[name]; !ok {
 			t.Fatalf("missing service %s", name)
 		}
 	}
-	if len(services) != 3 {
+	if len(services) != 4 {
 		t.Fatalf("unexpected services: %v", services)
 	}
-	cfg.Engine = "karukan"
-	if err := cfg.register(t.Context(), server, ""); err == nil || !strings.Contains(err.Error(), cfg.Engine) {
+	cfg.Engine = "unknown"
+	if _, err := cfg.register(t.Context(), server, ""); err == nil || !strings.Contains(err.Error(), cfg.Engine) {
 		t.Fatalf("unknown engine: %v", err)
 	}
 }

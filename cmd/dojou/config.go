@@ -11,8 +11,11 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/adrg/xdg"
+	"github.com/dojou-dev/dojou/api/enginev1"
+	"github.com/dojou-dev/dojou/internal/adapter/karukan"
 	"github.com/dojou-dev/dojou/internal/adapter/mozc"
 	"github.com/dojou-dev/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/engine"
 	"google.golang.org/grpc"
 )
 
@@ -40,7 +43,7 @@ func loadConfig(path string) (config, error) {
 	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		err = createDefaultConfig(path)
+		err = publishConfig(path, []byte(defaultConfig))
 		if err == nil {
 			return cfg, nil
 		}
@@ -51,6 +54,11 @@ func loadConfig(path string) (config, error) {
 	if err != nil {
 		return cfg, fmt.Errorf("load %s: %w", path, err)
 	}
+	return parseConfig(path, data)
+}
+
+func parseConfig(path string, data []byte) (config, error) {
+	cfg := config{Engine: "mozc"}
 	meta, err := toml.Decode(string(data), &cfg)
 	if err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
@@ -61,7 +69,7 @@ func loadConfig(path string) (config, error) {
 	return cfg, nil
 }
 
-func createDefaultConfig(path string) error {
+func publishConfig(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -71,7 +79,7 @@ func createDefaultConfig(path string) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	if _, err := file.WriteString(defaultConfig); err != nil {
+	if _, err := file.Write(data); err != nil {
 		file.Close()
 		return err
 	}
@@ -82,11 +90,14 @@ func createDefaultConfig(path string) error {
 	return os.Link(file.Name(), path)
 }
 
-func (cfg config) register(ctx context.Context, server grpc.ServiceRegistrar, store dictionary.Store) error {
+func (cfg config) register(ctx context.Context, server grpc.ServiceRegistrar, store dictionary.Store) (func(), error) {
 	switch cfg.Engine {
 	case "mozc":
-		return cfg.Engines.Mozc.Register(ctx, server, store)
+		enginev1.RegisterEngineServer(server, &engine.Service{ConfigPath: configPath(), Inspect: cfg.Engines.Mozc.Current})
+		return nil, cfg.Engines.Mozc.Register(ctx, server, store)
+	case "karukan":
+		return karukan.Register(ctx, server, configPath())
 	default:
-		return fmt.Errorf("unsupported engine %q", cfg.Engine)
+		return nil, fmt.Errorf("unsupported engine %q", cfg.Engine)
 	}
 }

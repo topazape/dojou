@@ -69,18 +69,23 @@ func listen(dir string) (*net.UnixListener, func(), error) {
 }
 
 // Serve runs the registered services on the per-user socket until ctx is canceled.
-func Serve(ctx context.Context, dir string, register func(grpc.ServiceRegistrar) error) error {
+func Serve(ctx context.Context, dir string, register func(grpc.ServiceRegistrar) (func(), error)) error {
 	// Disable BDP probes to stay within the Swift HTTP/2 control-frame rate limit.
-	server := grpc.NewServer(grpc.StaticConnWindowSize(65535),
+	server := grpc.NewServer(grpc.WaitForHandlers(true), grpc.StaticConnWindowSize(65535),
 		grpc.MaxRecvMsgSize((16<<20)+16), grpc.MaxSendMsgSize((16<<20)+16))
-	if err := register(server); err != nil {
-		return err
-	}
 	listener, cleanup, err := listen(dir)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
+	shutdown, err := register(server)
+	if err != nil {
+		return err
+	}
+	if shutdown != nil {
+		defer shutdown()
+	}
+	defer server.Stop()
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
