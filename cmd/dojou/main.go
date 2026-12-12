@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/dojou-dev/dojou/internal/dictionary"
@@ -16,7 +17,26 @@ import (
 	"google.golang.org/grpc"
 )
 
+// Release builds set version to the Git tag with -ldflags -X.
+var version = "dev"
+
+func versionString(tag string, info *debug.BuildInfo) string {
+	if tag == "dev" && info != nil {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" && len(setting.Value) >= 7 {
+				return "dev (" + setting.Value[:7] + ")"
+			}
+		}
+	}
+	return tag
+}
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		info, _ := debug.ReadBuildInfo()
+		fmt.Println("dojou", versionString(version, info))
+		return
+	}
 	socketDir := fmt.Sprintf("/tmp/dojou-%d", os.Geteuid())
 	if len(os.Args) >= 2 && os.Args[1] == "engine" {
 		if err := runEngine(os.Args[2:], filepath.Join(socketDir, proxy.SocketName)); err != nil {
@@ -32,7 +52,7 @@ func main() {
 		return
 	}
 	if len(os.Args) != 2 || os.Args[1] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: dojou serve | dojou dict <command> | dojou engine [command]")
+		fmt.Fprintln(os.Stderr, "usage: dojou serve | dojou dict <command> | dojou engine [command] | dojou version")
 		os.Exit(2)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
