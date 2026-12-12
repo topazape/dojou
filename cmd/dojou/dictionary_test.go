@@ -31,7 +31,7 @@ func TestDictionaryPaths(t *testing.T) {
 			t.Setenv("DOJOU_DICTIONARY_DIR", tc.override)
 			xdg.Reload()
 
-			state, profile, err := dictionaryPaths()
+			state, err := dictionaryPath()
 			if tc.wantError {
 				if err == nil {
 					t.Fatal("expected the relative override to be rejected")
@@ -41,8 +41,8 @@ func TestDictionaryPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if state != tc.want || profile != filepath.Join(support, "Mozc") {
-				t.Fatalf("unexpected dictionary paths: store=%q, Mozc=%q", state, profile)
+			if state != tc.want {
+				t.Fatalf("unexpected dictionary path: %q", state)
 			}
 		})
 	}

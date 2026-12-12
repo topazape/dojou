@@ -1,0 +1,31 @@
+syntax = "proto3";
+package dojou.settings.v1;
+option go_package = "github.com/topazape/dojou/api/settingsv1";
+
+import "google/protobuf/empty.proto";
+
+service EngineSettings {
+  rpc Get(google.protobuf.Empty) returns (Settings);
+  // Change only the fields present in the request.
+  rpc Update(Preferences) returns (Settings);
+  rpc ClearHistory(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+message Settings {
+  Preferences preferences = 1;
+  bool can_clear_history = 2;
+}
+
+enum HistoryMode {
+  HISTORY_MODE_LEARN = 0;
+  HISTORY_MODE_READ_ONLY = 1;
+  HISTORY_MODE_DISABLED = 2;
+}
+
+// In a snapshot, absent fields are unsupported by the selected engine.
+message Preferences {
+  optional bool disable_learning = 1;
+  optional HistoryMode history_mode = 2;
+  optional bool typing_correction = 3;
+  optional uint32 maximum_candidates = 4; // 1 through 9.
+}

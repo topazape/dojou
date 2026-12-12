@@ -37,7 +37,7 @@ func testPreedit(text string, converting bool) *wire.Preedit {
 
 func TestConversionLivePreview(t *testing.T) {
 	var keys []string
-	engine := ConversionEngine{Call: func(_ context.Context, data []byte) ([]byte, error) {
+	engine := ConversionEngine{LiveConversion: true, Call: func(_ context.Context, data []byte) ([]byte, error) {
 		input := new(wire.Input)
 		if err := proto.Unmarshal(data, input); err != nil {
 			t.Fatal(err)
@@ -65,20 +65,20 @@ func TestConversionLivePreview(t *testing.T) {
 	}
 	request := applyKey(characterKey("a"))
 	request.Surrounding = &api.SurroundingText{Before: proto.String(""), After: proto.String("後")}
-	apply := func(req *api.ApplyRequest, enabled bool) *api.ApplyResponse {
+	apply := func(req *api.ApplyRequest) *api.ApplyResponse {
 		t.Helper()
-		response, err := session.Apply(ctx, req, enabled)
+		response, err := session.Apply(ctx, req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return response
 	}
-	preview := apply(request, true)
+	preview := apply(request)
 	if preview.Display.GetPreedit().GetText() != "仮名" || preview.Display.Candidates != nil {
 		t.Fatalf("unexpected preview: %v", preview)
 	}
-	apply(applyKey(characterKey("i")), false) // Setting is latched for the current composition.
-	apply(applyKey(namedKey(api.NamedKey_KEY_SPACE)), false)
+	apply(applyKey(characterKey("i")))
+	apply(applyKey(namedKey(api.NamedKey_KEY_SPACE)))
 	if got := strings.Join(keys, ","); got != "a,SPACE,ESCAPE,i,SPACE" {
 		t.Fatalf("engine key sequence = %s", got)
 	}
@@ -125,7 +125,7 @@ func TestConversionSubCandidates(t *testing.T) {
 	}
 	apply := func(key api.NamedKey) *api.ApplyResponse {
 		t.Helper()
-		response, err := session.Apply(ctx, applyKey(namedKey(key)), false)
+		response, err := session.Apply(ctx, applyKey(namedKey(key)))
 		if err != nil {
 			t.Fatal(err)
 		}

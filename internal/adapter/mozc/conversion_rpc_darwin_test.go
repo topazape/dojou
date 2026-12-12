@@ -1,6 +1,6 @@
 //go:build darwin && arm64
 
-package proxy
+package mozc
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 
 	api "github.com/topazape/dojou/api/imev1"
 	"github.com/topazape/dojou/internal/adapter/mozc/wire"
+	"github.com/topazape/dojou/internal/conversion"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -17,13 +18,12 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
-	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 func conversionTestClient(tb testing.TB, liveConversion bool, call func(context.Context, []byte) ([]byte, error)) *grpc.ClientConn {
 	tb.Helper()
-	server := newServer(call)
-	registerConversion(server, call, liveConversion)
+	server := grpc.NewServer()
+	api.RegisterInputMethodServer(server, conversion.NewServer(ConversionEngine{Call: call, LiveConversion: liveConversion}))
 	listener := bufconn.Listen(128 * 1024)
 	go func() { _ = server.Serve(listener) }()
 	tb.Cleanup(server.Stop)
@@ -157,8 +157,8 @@ func testKeyRequest(id uint64) *api.ApplyRequest {
 	}
 }
 
-func BenchmarkConversionPaths(b *testing.B) {
-	// Both paths use the same gRPC transport and pre-encoded engine fixture.
+func BenchmarkCommonConversion(b *testing.B) {
+	// Use a pre-encoded engine reply to measure the common conversion path.
 	reply, err := fakeConversionReply(&wire.Input{Type: wire.Input_SEND_KEY.Enum(), Id: proto.Uint64(42)})
 	if err != nil {
 		b.Fatal(err)
@@ -170,31 +170,10 @@ func BenchmarkConversionPaths(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	old := &wire.Input{
-		Type: wire.Input_SEND_KEY.Enum(), Id: proto.Uint64(42), Key: &wire.KeyEvent{KeyCode: proto.Uint32('a')},
+	request := testKeyRequest(input.Id)
+	for b.Loop() {
+		if _, err := client.Apply(ctx, request); err != nil {
+			b.Fatal(err)
+		}
 	}
-	b.Run("Mozc", func(b *testing.B) {
-		for b.Loop() {
-			input, err := proto.Marshal(old)
-			if err != nil {
-				b.Fatal(err)
-			}
-			var response wrapperspb.BytesValue
-			if err := conn.Invoke(ctx, callMethod, wrapperspb.Bytes(input), &response); err != nil {
-				b.Fatal(err)
-			}
-			var output wire.Output
-			if err := proto.Unmarshal(response.Value, &output); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
-	b.Run("Common", func(b *testing.B) {
-		request := testKeyRequest(input.Id)
-		for b.Loop() {
-			if _, err := client.Apply(ctx, request); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
 }

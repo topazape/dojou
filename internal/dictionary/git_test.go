@@ -156,7 +156,7 @@ func TestGitUpdateAllowsListAndRejectsConcurrentChange(t *testing.T) {
 	}
 }
 
-func TestAppliedGitRevisionFollowsMozcProfile(t *testing.T) {
+func TestAppliedGitRevisionFollowsEngineProfile(t *testing.T) {
 	profile := t.TempDir()
 	first, second := Store(t.TempDir()), Store(t.TempDir())
 	metadata := gitRevision{Revision: strings.Repeat("a", 40)}

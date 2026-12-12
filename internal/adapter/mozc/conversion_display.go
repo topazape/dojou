@@ -138,7 +138,7 @@ func (s *conversionSession) candidatePanel() (*api.CandidatePanel, []*wire.Candi
 	if s.subIndex >= 0 {
 		window = window.GetSubCandidateWindow()
 		panel.IsSubCandidatePanel = true
-	} else if s.live && (s.preview || window == nil || window.FocusedIndex == nil) {
+	} else if s.engine.LiveConversion && (s.preview || window == nil || window.FocusedIndex == nil) {
 		return nil, nil
 	}
 	candidates := window.GetCandidate()

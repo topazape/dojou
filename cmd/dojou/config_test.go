@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/adrg/xdg"
+	"google.golang.org/grpc"
 )
 
 func TestConfigPath(t *testing.T) {
@@ -52,7 +53,6 @@ func TestExistingConfig(t *testing.T) {
 	}{
 		{"partial", "# my settings\n[engines.mozc]\nlive_conversion = true\n", true, ""},
 		{"omitted", "engine = 'mozc'\n", false, ""},
-		{"engine", "engine = 'karukan'\n", false, "karukan"},
 		{"syntax", "engine = [\n", false, "toml"},
 		{"type", "engines.mozc.live_conversion = 1", false, "bool"},
 		{"unknown", "engines.mocz.live_conversion = true", false, "mocz"},
@@ -75,5 +75,30 @@ func TestExistingConfig(t *testing.T) {
 				t.Fatalf("existing file changed: %q, %v", data, err)
 			}
 		})
+	}
+}
+
+func TestConfiguredServices(t *testing.T) {
+	cfg, err := loadConfig(filepath.Join(t.TempDir(), "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	defer server.Stop()
+	if err := cfg.register(t.Context(), server, ""); err != nil {
+		t.Fatal(err)
+	}
+	services := server.GetServiceInfo()
+	for _, name := range []string{"dojou.ime.v1.InputMethod", "dojou.dictionary.v1.Dictionary", "dojou.settings.v1.EngineSettings"} {
+		if _, ok := services[name]; !ok {
+			t.Fatalf("missing service %s", name)
+		}
+	}
+	if len(services) != 3 {
+		t.Fatalf("unexpected services: %v", services)
+	}
+	cfg.Engine = "karukan"
+	if err := cfg.register(t.Context(), server, ""); err == nil || !strings.Contains(err.Error(), cfg.Engine) {
+		t.Fatalf("unknown engine: %v", err)
 	}
 }

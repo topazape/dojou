@@ -1,6 +1,6 @@
 //go:build darwin && arm64
 
-package dictionaryrpc
+package mozc
 
 import (
 	"bytes"
@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/topazape/dojou/api/dictionaryv1"
-	"github.com/topazape/dojou/internal/adapter/mozc"
 	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/topazape/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -29,16 +30,7 @@ func TestLocalDictionaryRPC(t *testing.T) {
 	defer stopLifecycle()
 	reloadStarted := make(chan struct{})
 	releaseReload := make(chan struct{})
-	socketDir, err := os.MkdirTemp("/tmp", "dojou-dict-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(socketDir) })
-	socket := filepath.Join(socketDir, "test.sock")
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
+	listener := bufconn.Listen(128 << 10)
 	defer listener.Close()
 	store := dictionary.Store(filepath.Join(t.TempDir(), "daemon-store"))
 	profile := t.TempDir()
@@ -54,9 +46,9 @@ func TestLocalDictionaryRPC(t *testing.T) {
 		}
 		return []byte{8, 0}, nil
 	}
-	Register(lifecycle, srv, store, profile, mozc.ValidateDictionary,
+	dictionaryrpc.Register(lifecycle, srv, store, profile, ValidateDictionary,
 		func(ctx context.Context, entries []dictionary.Entry) error {
-			return mozc.SyncDictionary(ctx, profile, entries, call)
+			return SyncDictionary(ctx, profile, entries, call)
 		})
 	defer srv.Stop()
 	defer func() {
@@ -67,7 +59,8 @@ func TestLocalDictionaryRPC(t *testing.T) {
 		}
 	}()
 	go func() { _ = srv.Serve(listener) }()
-	conn, err := grpc.NewClient("unix://"+socket, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient("passthrough:///dictionary-test", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
 	if err != nil {
 		t.Fatal(err)
 	}
