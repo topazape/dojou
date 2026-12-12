@@ -1,0 +1,22 @@
+syntax = "proto3";
+package dojou.engine.v1;
+option go_package = "github.com/dojou-dev/dojou/api/enginev1";
+
+import "google/protobuf/empty.proto";
+
+// Read-only. Never opens or replaces a conversion context.
+service Engine {
+  rpc Current(google.protobuf.Empty) returns (Runtime);
+}
+
+message Runtime {
+  string name = 1;
+  string config_path = 2;
+  string executable = 3;
+  string version = 4;
+  uint32 pid = 5;
+  string model = 6;
+  optional bool live_conversion = 7;
+  // Absent when a probe could not run, e.g. during a conversion.
+  optional bool ready = 8;
+}

@@ -1,6 +1,6 @@
 # dojou
 
-dojou は macOS 上で動く日本語入力用の変換サービスです。Unix ドメインソケットで gRPC リクエストを受信し、Mozc Adapter が Mach IPC で Mozc Server に接続します。
+dojou は macOS 上で動く日本語入力用の変換サービスです。Unix ドメインソケットで gRPC リクエストを受信し、起動設定で選んだ Mozc または Karukan に入力を渡します。
 
 ## 動作環境
 
@@ -43,9 +43,35 @@ engine = "mozc"
 live_conversion = false
 ```
 
-現在選べるエンジンは `mozc` です。入力中に変換結果を表示するには `live_conversion = true` に変更し、dojou を再起動します。Homebrew 版では `brew services restart dojou` を使います。既存のファイルは読み込みのみで、省略した項目には実行時の既定値を使います。
+Mozc で入力中に変換結果を表示するには `live_conversion = true` に変更し、dojou を再起動します。Homebrew 版では `brew services restart dojou` を使います。起動時に既存の設定を読み込み、省略した項目には既定値を使います。
 
 Yanagi v0.4.1 以前は旧ソケットを使います。更新時は `dojou.sock` に対応する Yanagi と dojou を組み合わせ、dojou を再起動して Yanagi を起動し直してください。対応する Yanagi が未配布の場合は、そのソースからビルドできます。
+
+## エンジンを確認・切り替える
+
+```sh
+dojou engine list
+dojou engine info
+dojou engine doctor karukan
+dojou engine use karukan
+brew services restart dojou
+```
+
+- `dojou engine` と `dojou engine list` は全対応エンジンを表示します。`*` は稼働中の dojou が使うエンジンです。設定と異なる場合は `Next start` に次回の選択が出ます。
+- `info [engine]` は実行ファイルや設定、Mozc の LaunchAgent と Mach IPC、稼働中の Karukan の PID とモデル名を表示します。
+- `doctor [engine]` は検査結果と対処方法を表示します。`FAIL` があれば終了コードは 1 です。`WARN` は注意点、`SKIP` は未検証項目です。Mozc の疎通確認で登録済みの LaunchAgent が起動する場合があります。未起動の Karukan ではファイルと設定を確認し、モデルの取得やロードは行いません。
+- `info` と `doctor` の対象を省略すると使用中のエンジンを、停止中は起動設定のエンジンを調べます。
+- `use <engine>` は実行ファイルを確認し、設定ファイルの `engine` を更新します。既存のコメントと他の設定を保持します。デーモンに接続できる場合はデーモンが返す設定パス、それ以外は CLI の環境で決まるパスを使います。表示された Homebrew コマンドで起動または再起動してください。
+
+`ready` は入力を受け付けるエンジンの応答を確認できた状態です。Karukan のモデルのロード状況は `info` で個別に確認してください。`installed` は実行ファイルを検出し、応答は未確認の状態です。`not installed` は実行ファイル未検出、`error` は検査で問題を検出した状態です。Mozc は Apple Silicon の Homebrew 標準パス、Karukan は PATH と `/opt/homebrew/bin` を確認します。
+
+### Karukan で入力する
+
+1. `brew install dojou-dev/tap/karukan-server-macos` で変換サーバーを用意します。辞書とモデルの準備は [Karukan のセットアップ](https://github.com/dojou-dev/karukan-server-macos#辞書と変換モデル) を参照してください。
+2. `dojou engine use karukan` を実行し、`brew services restart dojou` を実行します。
+3. Yanagi で読みを入力し、Space で候補を表示して確定します。Mozc に戻すには `dojou engine use mozc` を実行して dojou を再起動します。
+
+dojou は起動時に `karukan-imserver` を初期化し、入力コンテキストを切り替えても同じプロセスを再利用します。終了時には標準入力を閉じて Karukan の学習保存を待ちます。現段階で Karukan の変換設定は Karukan 自身の設定ファイルから読み込みます。dojou からの Karukan ライブ変換設定、辞書管理 RPC、学習履歴の管理は今後の対応項目です。
 
 ## ローカル辞書
 
@@ -99,6 +125,7 @@ dojou dict sync
 ```sh
 CGO_ENABLED=0 go test ./...
 CGO_ENABLED=0 DOJOU_TEST_MOZC=1 go test -count=1 ./...
+CGO_ENABLED=0 DOJOU_TEST_KARUKAN=1 go test -count=1 ./internal/adapter/karukan
 ```
 
 通常のテストでは、共通 API、Mozc Adapter の変換・設定・履歴操作、辞書同期、ソケットの権限と再起動を検証します。`DOJOU_TEST_MOZC=1` を指定すると実際の Mozc LaunchAgent で変換と候補表示も検証します。
@@ -109,7 +136,7 @@ CGO_ENABLED=0 DOJOU_TEST_MOZC=1 go test -count=1 ./...
 
 ```sh
 protoc -I api --go_out=. --go_opt=module=github.com/dojou-dev/dojou \
-  --go-grpc_out=. --go-grpc_opt=module=github.com/dojou-dev/dojou conversion.proto settings.proto
+  --go-grpc_out=. --go-grpc_opt=module=github.com/dojou-dev/dojou conversion.proto settings.proto engine.proto
 protoc -I api --swift_out=../yanagi/app/Sources/YanagiConversionProto \
   --swift_opt=Visibility=Public conversion.proto settings.proto
 ```
