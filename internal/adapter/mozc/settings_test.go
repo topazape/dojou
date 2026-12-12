@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	api "github.com/topazape/dojou/api/settingsv1"
-	"github.com/topazape/dojou/internal/adapter/mozc/wire"
+	api "github.com/dojou-dev/dojou/api/settingsv1"
+	"github.com/dojou-dev/dojou/internal/adapter/mozc/wire"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/topazape/dojou/internal/fileio"
+	"github.com/dojou-dev/dojou/internal/fileio"
 )
 
 const gitSuffix = ".git-tsv"

@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	api "github.com/topazape/dojou/api/imev1"
-	"github.com/topazape/dojou/internal/adapter/mozc/wire"
-	"github.com/topazape/dojou/internal/conversion"
+	api "github.com/dojou-dev/dojou/api/imev1"
+	"github.com/dojou-dev/dojou/internal/adapter/mozc/wire"
+	"github.com/dojou-dev/dojou/internal/conversion"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"

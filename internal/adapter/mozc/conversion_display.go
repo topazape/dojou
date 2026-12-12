@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	api "github.com/topazape/dojou/api/imev1"
-	"github.com/topazape/dojou/internal/adapter/mozc/wire"
+	api "github.com/dojou-dev/dojou/api/imev1"
+	"github.com/dojou-dev/dojou/internal/adapter/mozc/wire"
 	"google.golang.org/protobuf/proto"
 )
 

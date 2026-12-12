@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package dojou.dictionary.v1;
-option go_package = "github.com/topazape/dojou/api/dictionaryv1";
+option go_package = "github.com/dojou-dev/dojou/api/dictionaryv1";
 
 import "google/protobuf/empty.proto";
 

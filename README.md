@@ -108,8 +108,8 @@ CGO_ENABLED=0 DOJOU_TEST_MOZC=1 go test -count=1 ./...
 共通スキーマを変更したら、dojou のルートから Go バインディングと隣接する Yanagi チェックアウトの Swift バインディングを更新します。必要なツールは `protoc`、`protoc-gen-go`、`protoc-gen-go-grpc`、`protoc-gen-swift` です。
 
 ```sh
-protoc -I api --go_out=. --go_opt=module=github.com/topazape/dojou \
-  --go-grpc_out=. --go-grpc_opt=module=github.com/topazape/dojou conversion.proto settings.proto
+protoc -I api --go_out=. --go_opt=module=github.com/dojou-dev/dojou \
+  --go-grpc_out=. --go-grpc_opt=module=github.com/dojou-dev/dojou conversion.proto settings.proto
 protoc -I api --swift_out=../yanagi/app/Sources/YanagiConversionProto \
   --swift_opt=Visibility=Public conversion.proto settings.proto
 ```
@@ -119,9 +119,9 @@ Mozc Adapter 内部の Go 型を再生成する場合は、google/mozc のリビ
 ```bash
 args=()
 for name in commands candidate_window config engine_builder; do
-  args+=("--go_opt=Mprotocol/$name.proto=github.com/topazape/dojou/internal/adapter/mozc/wire;wire")
+  args+=("--go_opt=Mprotocol/$name.proto=github.com/dojou-dev/dojou/internal/adapter/mozc/wire;wire")
 done
-protoc -I "$MOZC_SRC" --go_out=. --go_opt=module=github.com/topazape/dojou \
+protoc -I "$MOZC_SRC" --go_out=. --go_opt=module=github.com/dojou-dev/dojou \
   "${args[@]}" protocol/{commands,candidate_window,config,engine_builder}.proto
 ```
 

@@ -413,7 +413,7 @@ const file_api_dictionary_proto_rawDesc = "" +
 	"\x04List\x12\x16.google.protobuf.Empty\x1a!.dojou.dictionary.v1.ListResponse\x12B\n" +
 	"\x06Update\x12 .dojou.dictionary.v1.PackageName\x1a\x16.google.protobuf.Empty\x12B\n" +
 	"\x06Remove\x12 .dojou.dictionary.v1.PackageName\x1a\x16.google.protobuf.Empty\x126\n" +
-	"\x04Sync\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.EmptyB,Z*github.com/topazape/dojou/api/dictionaryv1b\x06proto3"
+	"\x04Sync\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.EmptyB-Z+github.com/dojou-dev/dojou/api/dictionaryv1b\x06proto3"
 
 var (
 	file_api_dictionary_proto_rawDescOnce sync.Once

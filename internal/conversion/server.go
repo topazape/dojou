@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	api "github.com/topazape/dojou/api/imev1"
+	api "github.com/dojou-dev/dojou/api/imev1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"

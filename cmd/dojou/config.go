@@ -11,8 +11,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/adrg/xdg"
-	"github.com/topazape/dojou/internal/adapter/mozc"
-	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/adapter/mozc"
+	"github.com/dojou-dev/dojou/internal/dictionary"
 	"google.golang.org/grpc"
 )
 

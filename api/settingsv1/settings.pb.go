@@ -216,7 +216,7 @@ const file_settings_proto_rawDesc = "" +
 	"\x0eEngineSettings\x12:\n" +
 	"\x03Get\x12\x16.google.protobuf.Empty\x1a\x1b.dojou.settings.v1.Settings\x12E\n" +
 	"\x06Update\x12\x1e.dojou.settings.v1.Preferences\x1a\x1b.dojou.settings.v1.Settings\x12>\n" +
-	"\fClearHistory\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.EmptyB*Z(github.com/topazape/dojou/api/settingsv1b\x06proto3"
+	"\fClearHistory\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.EmptyB+Z)github.com/dojou-dev/dojou/api/settingsv1b\x06proto3"
 
 var (
 	file_settings_proto_rawDescOnce sync.Once

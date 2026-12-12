@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/topazape/dojou/api/imev1"
-	"github.com/topazape/dojou/api/settingsv1"
-	"github.com/topazape/dojou/internal/conversion"
-	"github.com/topazape/dojou/internal/dictionary"
-	"github.com/topazape/dojou/internal/dictionaryrpc"
+	"github.com/dojou-dev/dojou/api/imev1"
+	"github.com/dojou-dev/dojou/api/settingsv1"
+	"github.com/dojou-dev/dojou/internal/conversion"
+	"github.com/dojou-dev/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/dictionaryrpc"
 	"google.golang.org/grpc"
 )
 

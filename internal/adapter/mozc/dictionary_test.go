@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/topazape/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/dictionary"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

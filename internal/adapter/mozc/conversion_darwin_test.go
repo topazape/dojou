@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/topazape/dojou/api/imev1"
+	api "github.com/dojou-dev/dojou/api/imev1"
 )
 
 func TestConversionMozc(t *testing.T) {

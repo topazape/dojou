@@ -1166,7 +1166,7 @@ const file_conversion_proto_rawDesc = "" +
 	"\vInputMethod\x12:\n" +
 	"\x04Open\x12\x16.google.protobuf.Empty\x1a\x1a.dojou.ime.v1.InputContext\x12@\n" +
 	"\x05Apply\x12\x1a.dojou.ime.v1.ApplyRequest\x1a\x1b.dojou.ime.v1.ApplyResponse\x12;\n" +
-	"\x05Close\x12\x1a.dojou.ime.v1.InputContext\x1a\x16.google.protobuf.EmptyB%Z#github.com/topazape/dojou/api/imev1b\x06proto3"
+	"\x05Close\x12\x1a.dojou.ime.v1.InputContext\x1a\x16.google.protobuf.EmptyB&Z$github.com/dojou-dev/dojou/api/imev1b\x06proto3"
 
 var (
 	file_conversion_proto_rawDescOnce sync.Once

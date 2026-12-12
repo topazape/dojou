@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/topazape/dojou/internal/dictionary"
-	"github.com/topazape/dojou/internal/fileio"
+	"github.com/dojou-dev/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/fileio"
 	"golang.org/x/text/unicode/norm"
 	"golang.org/x/text/width"
 	"google.golang.org/protobuf/encoding/protowire"

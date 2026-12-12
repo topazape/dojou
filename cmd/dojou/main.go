@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/topazape/dojou/internal/dictionary"
-	"github.com/topazape/dojou/internal/proxy"
+	"github.com/dojou-dev/dojou/internal/dictionary"
+	"github.com/dojou-dev/dojou/internal/proxy"
 	"google.golang.org/grpc"
 )
 
