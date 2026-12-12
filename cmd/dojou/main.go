@@ -41,7 +41,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cfg, err := loadConfig(configPath())
+	cfg, err := readConfig(configPath(), true)
 	if err != nil {
 		log.Fatal(err)
 	}

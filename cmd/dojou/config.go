@@ -11,11 +11,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/adrg/xdg"
-	"github.com/dojou-dev/dojou/api/enginev1"
 	"github.com/dojou-dev/dojou/internal/adapter/karukan"
 	"github.com/dojou-dev/dojou/internal/adapter/mozc"
 	"github.com/dojou-dev/dojou/internal/dictionary"
-	"github.com/dojou-dev/dojou/internal/engine"
 	"google.golang.org/grpc"
 )
 
@@ -26,7 +24,8 @@ type config struct {
 	} `toml:"engines"`
 }
 
-const defaultConfig = `engine = "mozc"
+const defaultEngine = "mozc"
+const defaultConfig = `engine = "` + defaultEngine + `"
 
 [engines.mozc]
 live_conversion = false
@@ -36,29 +35,26 @@ func configPath() string {
 	return filepath.Join(xdg.ConfigHome, "dojou", "config.toml")
 }
 
-func loadConfig(path string) (config, error) {
-	var cfg config
-	if _, err := toml.Decode(defaultConfig, &cfg); err != nil {
-		return cfg, fmt.Errorf("invalid built-in configuration: %w", err)
-	}
+func readConfig(path string, create bool) (config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		err = publishConfig(path, []byte(defaultConfig))
-		if err == nil {
-			return cfg, nil
+		data = []byte(defaultConfig)
+		if !create {
+			return parseConfig(path, data)
 		}
+		err = publishConfig(path, data)
 		if errors.Is(err, os.ErrExist) {
 			data, err = os.ReadFile(path)
 		}
 	}
 	if err != nil {
-		return cfg, fmt.Errorf("load %s: %w", path, err)
+		return config{}, fmt.Errorf("load %s: %w", path, err)
 	}
 	return parseConfig(path, data)
 }
 
 func parseConfig(path string, data []byte) (config, error) {
-	cfg := config{Engine: "mozc"}
+	cfg := config{Engine: defaultEngine}
 	meta, err := toml.Decode(string(data), &cfg)
 	if err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
@@ -93,8 +89,7 @@ func publishConfig(path string, data []byte) error {
 func (cfg config) register(ctx context.Context, server grpc.ServiceRegistrar, store dictionary.Store) (func(), error) {
 	switch cfg.Engine {
 	case "mozc":
-		enginev1.RegisterEngineServer(server, &engine.Service{ConfigPath: configPath(), Inspect: cfg.Engines.Mozc.Current})
-		return nil, cfg.Engines.Mozc.Register(ctx, server, store)
+		return nil, cfg.Engines.Mozc.Register(ctx, server, store, configPath())
 	case "karukan":
 		return karukan.Register(ctx, server, configPath())
 	default:

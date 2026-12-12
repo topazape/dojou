@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -15,14 +17,16 @@ import (
 	"github.com/dojou-dev/dojou/internal/adapter/mozc"
 	"github.com/dojou-dev/dojou/internal/engine"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-const engineUsage = `usage: dojou engine [list | info [engine] | doctor [engine] | use <engine>]
-Supported engines: mozc, karukan`
+var supportedEngines = []string{"mozc", "karukan"}
+var engineUsage = "usage: dojou engine [list | info [engine] | doctor [engine] | use <engine>]\nSupported engines: " + strings.Join(supportedEngines, ", ")
 
-func currentEngine(socket string) (*api.Runtime, error) {
+func currentEngine(socket string, probe bool) (*api.Runtime, error) {
 	if _, err := os.Stat(socket); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -33,7 +37,14 @@ func currentEngine(socket string) (*api.Runtime, error) {
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	return api.NewEngineClient(conn).Current(ctx, &emptypb.Empty{})
+	client := api.NewEngineClient(conn)
+	if !probe {
+		r, err := client.Snapshot(ctx, &emptypb.Empty{})
+		if status.Code(err) != codes.Unimplemented {
+			return r, err
+		}
+	}
+	return client.Current(ctx, &emptypb.Empty{})
 }
 
 func inspectEngine(name string, detail bool, current *api.Runtime, cfg config) engine.Report {
@@ -53,26 +64,25 @@ func runEngine(args []string, socket string) error {
 		args = []string{"list"}
 	}
 	command := args[0]
+	var valid bool
 	switch command {
-	case "-h", "--help", "help":
+	case "help", "--help", "-h":
 		fmt.Println(engineUsage)
 		return nil
 	case "list":
-		if len(args) != 1 {
-			return errors.New(engineUsage)
-		}
+		valid = len(args) == 1
 	case "info", "doctor":
-		if len(args) > 2 {
-			return errors.New(engineUsage)
-		}
+		valid = len(args) <= 2
 	case "use":
-		if len(args) != 2 {
-			return errors.New(engineUsage)
-		}
-	default:
+		valid = len(args) == 2
+	}
+	if !valid {
 		return errors.New(engineUsage)
 	}
-	current, rpcErr := currentEngine(socket)
+	if len(args) == 2 && !slices.Contains(supportedEngines, args[1]) {
+		return fmt.Errorf("unknown engine %q (choose %s)", args[1], strings.Join(supportedEngines, " or "))
+	}
+	current, rpcErr := currentEngine(socket, command == "doctor" || command == "info")
 	path := configPath()
 	if current.GetConfigPath() != "" {
 		path = current.ConfigPath
@@ -80,11 +90,14 @@ func runEngine(args []string, socket string) error {
 	if rpcErr != nil {
 		fmt.Fprintln(os.Stderr, "Cannot query dojou. Current engine unknown. Check the service and daemon version.")
 	}
-	cfg, cfgErr := readSelection(path)
-	if cfgErr == nil && cfg.Engine != "mozc" && cfg.Engine != "karukan" {
+	if command == "use" {
+		return useEngine(path, args[1], current, rpcErr)
+	}
+	cfg, cfgErr := readConfig(path, false)
+	if cfgErr == nil && !slices.Contains(supportedEngines, cfg.Engine) {
 		cfgErr = fmt.Errorf("unsupported engine %q in %s", cfg.Engine, path)
 	}
-	if cfgErr != nil && command != "use" {
+	if cfgErr != nil {
 		fmt.Fprintln(os.Stderr, "Configuration error:", cfgErr)
 	}
 	if command == "list" {
@@ -94,34 +107,17 @@ func runEngine(args []string, socket string) error {
 	name := current.GetName()
 	if len(args) == 2 {
 		name = args[1]
-	} else if name == "" {
+	} else if name != "" && !slices.Contains(supportedEngines, name) {
+		return fmt.Errorf("unsupported daemon engine %q", name)
+	}
+	if name == "" {
 		if cfgErr != nil {
 			return errors.New("specify an engine or fix the configuration")
 		}
 		name = cfg.Engine
 		fmt.Println("Using startup selection:", name)
 	}
-	if name != "mozc" && name != "karukan" {
-		return fmt.Errorf("unknown engine %q (choose mozc or karukan)", name)
-	}
-	install := "brew install dojou-dev/tap/" + name + "-server-macos"
-	if command == "use" {
-		if inspectEngine(name, false, nil, cfg).Executable == "" {
-			return fmt.Errorf("%s is not installed. Run: %s", name, install)
-		}
-		if err := selectEngine(path, name); err != nil {
-			return err
-		}
-		fmt.Printf("Selected %s in %s.\n", name, path)
-		if name != current.GetName() {
-			action := "restart"
-			if current == nil && rpcErr == nil {
-				action = "start"
-			}
-			fmt.Printf("To apply, run: brew services %s dojou\n", action)
-		}
-		return nil
-	}
+	install := installCommand(name)
 	r := inspectEngine(name, true, current, cfg)
 	if command == "info" {
 		printEngineInfo(r, current, cfg, cfgErr, rpcErr, install)
@@ -130,10 +126,39 @@ func runEngine(args []string, socket string) error {
 	return doctor(r, path, install, cfgErr, rpcErr)
 }
 
+func installCommand(name string) string {
+	return "brew install dojou-dev/tap/" + name + "-server-macos"
+}
+
+func useEngine(path, name string, current *api.Runtime, rpcErr error) error {
+	var executable string
+	switch name {
+	case "mozc":
+		executable = mozc.Executable()
+	case "karukan":
+		executable, _ = karukan.Executable()
+	}
+	if executable == "" {
+		return fmt.Errorf("%s is not installed. Run: %s", name, installCommand(name))
+	}
+	if err := selectEngine(path, name); err != nil {
+		return err
+	}
+	fmt.Printf("Selected %s in %s.\n", name, path)
+	if name != current.GetName() {
+		action := "restart"
+		if current == nil && rpcErr == nil {
+			action = "start"
+		}
+		fmt.Printf("To apply, run: brew services %s dojou\n", action)
+	}
+	return nil
+}
+
 func printEngines(current *api.Runtime, cfg config, cfgErr, rpcErr error) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
 	fmt.Fprintln(w, "  ENGINE\tVERSION\tSTATUS")
-	for _, name := range []string{"mozc", "karukan"} {
+	for _, name := range supportedEngines {
 		r := inspectEngine(name, false, current, cfg)
 		marker := "  "
 		if current.GetName() == name {
@@ -171,7 +196,7 @@ func printEngineInfo(r engine.Report, current *api.Runtime, cfg config, cfgErr, 
 	}
 	w.Flush()
 	for _, check := range r.Checks {
-		if check.Level == "FAIL" {
+		if check.Failed() {
 			fmt.Println("FAIL ", check.Message)
 		}
 	}
@@ -194,17 +219,13 @@ func doctor(r engine.Report, path, install string, cfgErr, rpcErr error) error {
 	} else {
 		fmt.Println("PASS  Found", r.Executable)
 	}
-	failed := false
 	for _, c := range r.Checks {
 		fmt.Printf("%-5s %s\n", c.Level, c.Message)
-		if c.Level == "FAIL" {
-			failed = true
-		}
 	}
-	if failed {
+	if r.Failed() {
 		return fmt.Errorf("%s checks failed", name)
 	}
-	if r.Ready == nil {
+	if r.Ready == nil || r.Cached {
 		fmt.Println("\nRuntime readiness unverified.")
 	} else {
 		fmt.Printf("\n%s is ready for input.\n", name)

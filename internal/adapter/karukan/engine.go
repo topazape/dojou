@@ -17,14 +17,17 @@ import (
 )
 
 type engine struct {
-	mu      sync.Mutex
-	version string
-	binary  string
-	child   *process
+	mu         sync.Mutex
+	active     bool
+	lastFailed bool
+	model      string
+	version    string
+	binary     string
+	child      *process
 }
 
 func Register(ctx context.Context, server grpc.ServiceRegistrar, configPath string) (func(), error) {
-	binary, err := binaryPath()
+	binary, err := Executable()
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +57,7 @@ func (e *engine) initialize(ctx context.Context) error {
 	var init struct {
 		Version       int    `json:"protocol_version"`
 		EngineVersion string `json:"engine_version"`
+		Model         string `json:"model_name"`
 	}
 	if err := p.call(ctx, "init", struct{}{}, &init); err != nil {
 		p.stop()
@@ -63,7 +67,9 @@ func (e *engine) initialize(ctx context.Context) error {
 		p.stop()
 		return status.Errorf(codes.Unavailable, "unsupported Karukan protocol version %d", init.Version)
 	}
+	e.lastFailed = false
 	e.version = init.EngineVersion
+	e.model = init.Model
 	e.child = p
 	return nil
 }
@@ -72,6 +78,7 @@ func (e *engine) shutdown() {
 	if e.child != nil {
 		e.child.stop()
 		e.child = nil
+		e.active = false
 	}
 }
 
@@ -81,6 +88,7 @@ func (e *engine) Open(ctx context.Context) (conversion.Session, error) {
 	if e.child == nil {
 		err = e.initialize(ctx)
 	}
+	e.active = err == nil
 	e.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -107,6 +115,7 @@ func (s *session) call(ctx context.Context, method string, params, out any) erro
 		return status.Error(codes.Unavailable, "karukan-imserver disconnected")
 	}
 	err := s.engine.child.call(ctx, method, params, out)
+	s.engine.lastFailed = err != nil
 	if err != nil {
 		s.engine.shutdown()
 	}
@@ -122,7 +131,11 @@ func (s *session) setSurrounding(ctx context.Context, before, after string) erro
 }
 
 func (s *session) Close(ctx context.Context) error {
-	return s.reset(ctx)
+	err := s.reset(ctx)
+	s.engine.mu.Lock()
+	s.engine.active = false
+	s.engine.mu.Unlock()
+	return err
 }
 
 func (s *session) reset(ctx context.Context) error {

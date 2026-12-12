@@ -12,11 +12,17 @@ import (
 type Service struct {
 	api.UnimplementedEngineServer
 	ConfigPath string
-	Inspect    func(context.Context) *api.Runtime
+	Inspect    func(context.Context, bool) *api.Runtime
 }
 
 func (s *Service) Current(ctx context.Context, _ *emptypb.Empty) (*api.Runtime, error) {
-	r := s.Inspect(ctx)
+	r := s.Inspect(ctx, true)
+	r.ConfigPath = s.ConfigPath
+	return r, nil
+}
+
+func (s *Service) Snapshot(ctx context.Context, _ *emptypb.Empty) (*api.Runtime, error) {
+	r := s.Inspect(ctx, false)
 	r.ConfigPath = s.ConfigPath
 	return r, nil
 }
@@ -29,6 +35,7 @@ type Report struct {
 	Fields                    []Field
 	Checks                    []Check
 	Ready                     *bool
+	Cached                    bool
 }
 
 func (r *Report) Field(label, value string) {
@@ -39,14 +46,23 @@ func (r *Report) Check(level, message string) {
 	r.Checks = append(r.Checks, Check{level, message})
 }
 
+func (c Check) Failed() bool { return c.Level == "FAIL" }
+
+func (r *Report) Failed() bool {
+	for _, c := range r.Checks {
+		if c.Failed() {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Report) Status() string {
 	if r.Executable == "" && r.Ready == nil {
 		return "not installed"
 	}
-	for _, c := range r.Checks {
-		if c.Level == "FAIL" {
-			return "error"
-		}
+	if r.Failed() {
+		return "error"
 	}
 	if r.Ready != nil {
 		if *r.Ready {

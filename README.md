@@ -57,9 +57,9 @@ dojou engine use karukan
 brew services restart dojou
 ```
 
-- `dojou engine` と `dojou engine list` は全対応エンジンを表示します。`*` は稼働中の dojou が使うエンジンです。設定と異なる場合は `Next start` に次回の選択が出ます。
+- `dojou engine` と `dojou engine list` は全対応エンジンを表示します。`*` は稼働中の dojou が使うエンジンです。設定と異なる場合は `Next start` に次回の選択が出ます。一覧には直近の応答状態を表示し、起動後に応答を確認していない場合は `installed` と表示します。
 - `info [engine]` は実行ファイルや設定、Mozc の LaunchAgent と Mach IPC、稼働中の Karukan の PID とモデル名を表示します。
-- `doctor [engine]` は検査結果と対処方法を表示します。`FAIL` があれば終了コードは 1 です。`WARN` は注意点、`SKIP` は未検証項目です。Mozc の疎通確認で登録済みの LaunchAgent が起動する場合があります。未起動の Karukan ではファイルと設定を確認し、モデルの取得やロードは行いません。
+- `doctor [engine]` は検査結果と対処方法を表示します。`FAIL` があれば終了コードは 1 です。`WARN` は注意点、`SKIP` は未検証項目です。Mozc の疎通確認で登録済みの LaunchAgent が起動する場合があります。未起動の Karukan ではファイルと設定を確認し、モデルの取得やロードは行いません。入力コンテキストが開いている間は打鍵を優先し、Karukan の `info` と `doctor` は前回の応答を使用します。最新のモデル名や疎通を確認するには、Yanagi から別の入力ソースに切り替えてから再度実行してください。
 - `info` と `doctor` の対象を省略すると使用中のエンジンを、停止中は起動設定のエンジンを調べます。
 - `use <engine>` は実行ファイルを確認し、設定ファイルの `engine` を更新します。既存のコメントと他の設定を保持します。デーモンに接続できる場合はデーモンが返す設定パス、それ以外は CLI の環境で決まるパスを使います。表示された Homebrew コマンドで起動または再起動してください。
 

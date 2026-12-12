@@ -44,7 +44,7 @@ func TestKarukanConversion(t *testing.T) {
 	if os.Getenv("DOJOU_TEST_KARUKAN") != "1" {
 		t.Skip("set DOJOU_TEST_KARUKAN=1 to use karukan-imserver")
 	}
-	binary, err := binaryPath()
+	binary, err := Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestKarukanConversion(t *testing.T) {
 		}
 	}
 	out := apply(&api.ApplyRequest{Input: &api.ApplyRequest_Key{Key: &api.KeyEvent{Key: &api.KeyEvent_NamedKey{NamedKey: api.NamedKey_KEY_SPACE}}}})
-	runtime := e.current(ctx)
+	runtime := e.current(ctx, true)
 	if runtime.Pid != uint32(process.cmd.Process.Pid) || !runtime.GetReady() || runtime.Version == "" || runtime.Model == "" {
 		t.Fatalf("runtime during selection: %v", runtime)
 	}
@@ -161,11 +161,53 @@ echo '{"jsonrpc":"2.0","id":2,"result":{"consumed":true}}'
 	}
 	e := &engine{child: child}
 	defer e.shutdown()
-	if r := e.current(t.Context()); r.Ready != nil {
+	if r := e.current(t.Context(), true); r.Ready != nil {
 		t.Fatal("expected an inconclusive status")
 	}
 	var result struct{ Consumed bool }
 	if err := child.call(t.Context(), "process_key", processKey{Keysym: 'a'}, &result); err != nil || !result.Consumed {
 		t.Fatalf("input after slow probe: %v, %v", result, err)
+	}
+}
+
+func TestInspectionDuringInput(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "karukan")
+	script := `#!/bin/sh
+i=0
+while read -r request; do
+ i=$((i+1))
+ case "$request" in
+  *status*) sleep 0.5; result='{"initialized":true,"model_name":"loaded"}' ;;
+  *process_key*) result='{"consumed":true,"actions":[]}' ;;
+  *) result='{}' ;;
+ esac
+ echo "{\"jsonrpc\":\"2.0\",\"id\":$i,\"result\":$result}"
+done
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	child, err := start(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &engine{child: child}
+	defer e.shutdown()
+	s, err := e.Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := e.current(t.Context(), true)
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	out, err := s.Apply(ctx, &api.ApplyRequest{Input: &api.ApplyRequest_Key{Key: &api.KeyEvent{Key: &api.KeyEvent_Character{Character: "a"}}}})
+	if err != nil || !out.GetConsumed() {
+		t.Fatalf("input after inspection: %v", err)
+	}
+	if !runtime.GetReady() || runtime.Pid == 0 {
+		t.Fatalf("missing runtime: %v", runtime)
+	}
+	if err := s.Close(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

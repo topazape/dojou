@@ -82,33 +82,10 @@ func (p *process) call(ctx context.Context, method string, params, result any) e
 		Error   *struct{ Code int } `json:"error"`
 	}
 
-	var err error
-	if method == "status" {
-		// A slow diagnostic must never terminate an active composition.
-		if err = json.NewEncoder(p.stdin).Encode(request); err == nil {
-			done := make(chan bool, 1)
-			go func() { done <- p.output.Scan() }()
-			select {
-			case ok := <-done:
-				if ok {
-					err = json.Unmarshal(p.output.Bytes(), &reply)
-				}
-			case <-ctx.Done():
-				p.pendingStatus = done
-				return status.FromContextError(ctx.Err()).Err()
-			}
-		}
-	} else {
-		// Abandon the entire stream on cancellation of a state-changing operation.
-		stop := context.AfterFunc(ctx, func() { _ = p.cmd.Process.Kill() })
-		err = json.NewEncoder(p.stdin).Encode(request)
-		if err == nil && p.output.Scan() {
-			err = json.Unmarshal(p.output.Bytes(), &reply)
-		}
-		if !stop() || ctx.Err() != nil {
-			return status.FromContextError(ctx.Err()).Err()
-		}
+	if err := p.exchange(ctx, request, method == "status"); err != nil {
+		return err
 	}
+	err := json.Unmarshal(p.output.Bytes(), &reply)
 	if err != nil || reply.ID != p.id || reply.Version != "2.0" {
 		return status.Errorf(codes.Unavailable, "invalid karukan-imserver response to %s", method)
 	}
@@ -121,8 +98,35 @@ func (p *process) call(ctx context.Context, method string, params, result any) e
 	return nil
 }
 
+// exchange leaves one complete response in the scanner for call to decode.
+func (p *process) exchange(ctx context.Context, request any, probe bool) error {
+	send := func() bool { return json.NewEncoder(p.stdin).Encode(request) == nil && p.output.Scan() }
+	var ok bool
+	if probe {
+		done := make(chan bool, 1)
+		go func() { done <- send() }()
+		select {
+		case ok = <-done:
+		case <-ctx.Done():
+			p.pendingStatus = done
+			return status.FromContextError(ctx.Err()).Err()
+		}
+	} else {
+		// An interrupted input may have changed state. Never replay it.
+		stop := context.AfterFunc(ctx, func() { _ = p.cmd.Process.Kill() })
+		ok = send()
+		if !stop() || ctx.Err() != nil {
+			return status.FromContextError(ctx.Err()).Err()
+		}
+	}
+	if !ok {
+		return status.Error(codes.Unavailable, "karukan-imserver disconnected")
+	}
+	return nil
+}
+
 // brew services may run with a PATH that omits the Apple Silicon Homebrew bin directory.
-func binaryPath() (string, error) {
+func Executable() (string, error) {
 	path, err := exec.LookPath("karukan-imserver")
 	if err == nil {
 		return path, nil
